@@ -1,0 +1,174 @@
+<Window x:Class="AvatarForge.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Avatar Forge — VRM 1.0 Rig, Viseme Lip-Sync &amp; Neural Motion Studio"
+        Icon="pack://application:,,,/AvatarForge;component/Assets/avatar-forge.ico"
+        Width="1160" Height="700" MinWidth="880" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="#F8FAFC"
+        AllowDrop="True" Drop="Window_Drop" StateChanged="Window_StateChanged" Loaded="Window_Loaded">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="42" ResizeBorderThickness="6" CornerRadius="10" GlassFrameThickness="0" />
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <SolidColorBrush x:Key="BrushMainBg" Color="#070A10" />
+        <SolidColorBrush x:Key="BrushSidebarBg" Color="#0A0E18" />
+        <SolidColorBrush x:Key="BrushPanelBg" Color="#0F1522" />
+        <SolidColorBrush x:Key="BrushSurface2" Color="#151E30" />
+        <SolidColorBrush x:Key="BrushInputBg" Color="#0A0F1A" />
+        <SolidColorBrush x:Key="BrushBorder" Color="#243147" />
+        <SolidColorBrush x:Key="BrushText" Color="#E2E8F0" />
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource BrushInputBg}" /><Setter Property="Foreground" Value="{StaticResource BrushText}" />
+            <Setter Property="CaretBrush" Value="#A855F7" /><Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="9,6" /><Setter Property="FontSize" Value="12.5" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource BrushSurface2}" /><Setter Property="Foreground" Value="{StaticResource BrushText}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" /><Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="13,7" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="12.5" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#A855F7" /></Trigger></ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background">
+                <Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#A855F7" Offset="0" /><GradientStop Color="#D946EF" Offset="1" /></LinearGradientBrush></Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="NavBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#94A3B8" /><Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="12,10" /><Setter Property="Margin" Value="0,0,0,5" />
+            <Setter Property="FontSize" Value="13" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#141C2D" /><Setter Property="Foreground" Value="#FFF" /></Trigger></ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CapBtn" TargetType="Button">
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" /><Setter Property="Width" Value="40" /><Setter Property="Height" Value="30" />
+            <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#94A3B8" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1E293B" /><Setter Property="Foreground" Value="#FFF" /></Trigger></ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CloseBtn" TargetType="Button" BasedOn="{StaticResource CapBtn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#DC2626" /><Setter Property="Foreground" Value="#FFF" /></Trigger></ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="RootBorder" Background="{StaticResource BrushMainBg}" BorderBrush="#243147" BorderThickness="1" CornerRadius="10">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="42" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Border Grid.Row="0" Background="#0A0E18" BorderBrush="#1C263B" BorderThickness="0,0,0,1" CornerRadius="10,10,0,0">
+                <Grid Margin="14,0,8,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="🧍" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Avatar Forge" FontWeight="Bold" FontSize="14" Foreground="#E879F9" VerticalAlignment="Center" />
+                        <TextBlock Text="v0.1.0  ·  VRM 1.0 Rig, Viseme Lip-Sync &amp; Neural Motion Studio" FontSize="12" Foreground="#94A3B8" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="🌐 Live 3D Rig UI" Click="BtnOpenWeb_Click" WindowChrome.IsHitTestVisibleInChrome="True" Padding="10,4" Margin="0,0,10,0" FontSize="11.5" />
+                        <Button Content="—" Style="{StaticResource CapBtn}" Click="BtnMin_Click" />
+                        <Button x:Name="BtnMax" Content="▢" Style="{StaticResource CapBtn}" Click="BtnMax_Click" />
+                        <Button Content="✕" Style="{StaticResource CloseBtn}" Click="BtnClose_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="232" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{StaticResource BrushSidebarBg}" BorderBrush="#1C263B" BorderThickness="0,0,1,0" Padding="12,16">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top">
+                            <Button x:Name="NavRig" Content="🧍  1. VRM Rig &amp; Auditor" Style="{StaticResource NavBtn}" Click="Nav_Click" Tag="Rig" />
+                            <Button x:Name="NavViseme" Content="🗣️  2. Viseme Lip-Sync" Style="{StaticResource NavBtn}" Click="Nav_Click" Tag="Viseme" />
+                            <Button x:Name="NavTrain" Content="⚡  3. Neural Motion DiT" Style="{StaticResource NavBtn}" Click="Nav_Click" Tag="Train" />
+                            <Button x:Name="NavExport" Content="📦  4. Bundle Export" Style="{StaticResource NavBtn}" Click="Nav_Click" Tag="Export" />
+                        </StackPanel>
+                        <Border DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Background="{StaticResource BrushPanelBg}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" CornerRadius="9" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="AVATAR FOUNDRY NODE" FontSize="10.5" FontWeight="Bold" Foreground="#E879F9" Margin="0,0,0,5" />
+                                <TextBlock x:Name="TxtUrl" Text="http://127.0.0.1:19000" FontSize="11.5" Foreground="#CBD5E1" />
+                                <TextBlock x:Name="TxtStats" Text="Rigs: 0 | Clips: 0 | GGUF: 0" FontSize="11" Foreground="#94A3B8" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </DockPanel>
+                </Border>
+                <Grid Grid.Column="1" Margin="22,18">
+                    <DockPanel x:Name="PanelRig">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="🧍 VRM 1.0 / glTF 2.0 Humanoid Rig Studio" FontSize="20" FontWeight="Bold" />
+                            <TextBlock Text="Drop any .vrm or .glb character here to audit 22-bone humanoid symmetry, skin weights, and Sanctuary/Haven visemes." Foreground="#94A3B8" FontSize="12.5" Margin="0,2,0,10" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox x:Name="TxtRigPath" Width="400" />
+                                <Button Content="🛡️ Audit .vrm/.glb" Click="BtnAudit_Click" Margin="10,0,0,0" />
+                                <Button Content="✨ Generate VRM + 4 BVH Clips" Style="{StaticResource PrimaryButton}" Click="BtnSeed_Click" Margin="10,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBox x:Name="TxtRigLog" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" Background="#0B111E" />
+                    </DockPanel>
+
+                    <DockPanel x:Name="PanelViseme" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="🗣️ 15-Viseme Real-Time Lip-Sync Studio" FontSize="20" FontWeight="Bold" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBox x:Name="TxtVisPhrase" Width="460" Text="Hello Haven! Sovereign 3D avatars with real-time lip sync." />
+                                <Button Content="🗣️ Synthesize 30 fps Timeline" Style="{StaticResource PrimaryButton}" Click="BtnViseme_Click" Margin="10,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBox x:Name="TxtVisLog" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" Background="#0B111E" />
+                    </DockPanel>
+
+                    <DockPanel x:Name="PanelTrain" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="⚡ SIMD Neural Motion &amp; Expression Flow DiT" FontSize="20" FontWeight="Bold" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="⚡ Train 40 Steps (SIMD)" Style="{StaticResource PrimaryButton}" Click="BtnTrain_Click" />
+                                <Button Content="🎬 Audition .bvh Motion" Click="BtnAudition_Click" Margin="10,0,0,0" />
+                                <Button Content="🚀 Emit CUDA &amp; TPU Scripts" Click="BtnKernels_Click" Margin="10,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBox x:Name="TxtTrainLog" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" Background="#0B111E" />
+                    </DockPanel>
+
+                    <DockPanel x:Name="PanelExport" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="📦 HavenAvatarBundle Export (.safetensors + GGUF v3 + VRM 1.0)" FontSize="20" FontWeight="Bold" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBox x:Name="TxtBundleName" Width="280" Text="haven-avatar-motion" />
+                                <Button Content="📦 Export &amp; Verify Bundle" Style="{StaticResource PrimaryButton}" Click="BtnExport_Click" Margin="10,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBox x:Name="TxtExpLog" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" Background="#0B111E" />
+                    </DockPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

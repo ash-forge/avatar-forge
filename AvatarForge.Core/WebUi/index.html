@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Avatar Forge — VRM Rig, Viseme Lip-Sync & Neural Motion Studio</title>
+<style>
+  :root {
+    --bg:#070A10; --sidebar:#0A0E18; --panel:#0F1522; --surface2:#151E30;
+    --input:#0A0F1A; --border:#243147; --accent:#A855F7; --accent2:#D946EF;
+    --accent-soft:#E879F9; --text:#E2E8F0; --muted:#94A3B8; --green:#22C55E;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; min-height:100vh; }
+  .sidebar { width:246px; background:var(--sidebar); border-right:1px solid var(--border); padding:18px 14px; display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+  .brand { display:flex; align-items:center; gap:10px; padding:6px 8px 14px; border-bottom:1px solid var(--border); margin-bottom:10px; }
+  .brand-icon { width:36px; height:36px; border-radius:9px; background:linear-gradient(135deg,var(--accent),#9333EA); display:flex; align-items:center; justify-content:center; font-size:19px; }
+  .nav-btn { background:transparent; color:var(--muted); border:1px solid transparent; border-radius:8px; padding:10px 12px; text-align:left; font-size:13px; font-weight:600; cursor:pointer; }
+  .nav-btn:hover { background:#141C2D; color:#fff; }
+  .nav-btn.active { background:rgba(168,85,247,0.18); color:var(--accent-soft); border-color:rgba(168,85,247,0.5); }
+  .stats { margin-top:auto; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px; font-size:12px; color:var(--muted); }
+  .stats .row { display:flex; justify-content:space-between; margin:4px 0; }
+  .stats strong { color:var(--text); }
+  .main { flex:1; padding:24px 28px; overflow-y:auto; max-width:1440px; }
+  h1 { margin:0; font-size:22px; font-weight:800; }
+  .sub { color:var(--muted); font-size:13px; margin:4px 0 18px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  @media (max-width:960px){ .grid-2,.grid-3{ grid-template-columns:1fr; } }
+  input, select { width:100%; background:var(--input); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 11px; font-size:13px; }
+  label { display:block; font-size:11.5px; color:var(--muted); margin-bottom:5px; font-weight:600; }
+  .btn { background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 15px; font-size:13px; font-weight:600; cursor:pointer; }
+  .btn:hover { border-color:var(--accent); color:#fff; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; border:none; font-weight:800; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .tab { display:none; } .tab.active { display:block; }
+  canvas#rigCanvas { width:100%; height:370px; background:radial-gradient(circle at 50% 40%, #1C1130, #070912); border:1px solid var(--border); border-radius:10px; display:block; }
+  pre.log { background:#070B13; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:Consolas,monospace; font-size:12.5px; white-space:pre-wrap; max-height:280px; overflow:auto; }
+  .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(168,85,247,0.18); color:var(--accent-soft); border:1px solid rgba(168,85,247,0.45); }
+  .toast { position:fixed; bottom:20px; right:24px; background:#141D2F; color:#fff; border:1px solid var(--accent); border-radius:9px; padding:11px 16px; display:none; font-size:13px; }
+</style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">🧍</div>
+      <div>
+        <div style="font-weight:800;font-size:15px;">Avatar Forge</div>
+        <div style="font-size:11px;color:var(--accent-soft);">v0.1.0 · VRM &amp; Motion</div>
+      </div>
+    </div>
+    <button class="nav-btn active" onclick="showTab('rig',this)">🧍 1. VRM Rig &amp; Auditor</button>
+    <button class="nav-btn" onclick="showTab('viseme',this)">🗣️ 2. Visemes &amp; Lip-Sync</button>
+    <button class="nav-btn" onclick="showTab('train',this)">⚡ 3. Neural Motion DiT</button>
+    <button class="nav-btn" onclick="showTab('export',this)">📦 4. HavenAvatarBundle</button>
+    <div class="stats">
+      <div class="row"><span>VRM/GLB Rigs</span><strong id="stAv">0</strong></div>
+      <div class="row"><span>BVH Clips</span><strong id="stMo">0</strong></div>
+      <div class="row"><span>.aflat Caches</span><strong id="stAf">0</strong></div>
+      <div class="row"><span>GGUF Bundles</span><strong id="stEx">0</strong></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section id="tab-rig" class="tab active">
+      <h1>🧍 VRM 1.0 / glTF 2.0 Humanoid Rig &amp; Sanctuary Auditor</h1>
+      <div class="sub">Generate canonical 24-bone skinned VRM 1.0 avatars with spring-bone physics &amp; 7 morph targets, or audit existing .vrm/.glb characters.</div>
+      <div class="card">
+        <div class="grid-2">
+          <div>
+            <label>Create Canonical VRM 1.0 Avatar</label>
+            <div class="btn-row">
+              <input id="rigName" style="flex:1;" value="Haven_Companion_VRM" />
+              <button class="btn btn-primary" onclick="createRig()">✨ Generate .vrm</button>
+              <button class="btn" onclick="seedKit()">🌱 Seed VRM + 4 BVH Clips</button>
+            </div>
+          </div>
+          <div>
+            <label>Audit Existing Local .vrm or .glb</label>
+            <div class="btn-row">
+              <input id="auditPath" style="flex:1;" placeholder="C:\path\to\avatar.vrm" />
+              <button class="btn" onclick="auditRig()">🛡️ Audit Rig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <strong style="color:var(--accent-soft);">Rig Audit &amp; Compliance Report</strong>
+          <pre class="log" id="rigLog" style="margin-top:10px;">Click Seed VRM + 4 BVH Clips or Generate .vrm to inspect a full 24-bone VRM 1.0 rig.</pre>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="color:var(--accent-soft);">Live 3D Rig &amp; Viseme Viewport</strong>
+            <span class="pill" id="visPill">Viseme: sil</span>
+          </div>
+          <canvas id="rigCanvas" width="540" height="370"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-viseme" class="tab">
+      <h1>🗣️ 15-Viseme Real-Time Lip-Sync Studio (Haven &amp; Sanctuary Ready)</h1>
+      <div class="sub">Generate 30 fps Oculus/VRM 15-viseme + natural blink timelines from spoken text or any local .wav (haven-voice / Vocal Forge).</div>
+      <div class="card">
+        <div class="grid-2">
+          <div>
+            <label>Text-to-Viseme Phrase</label>
+            <div class="btn-row">
+              <input id="visText" style="flex:1;" value="Hello Haven! Ready to build sovereign AI avatars locally." />
+              <button class="btn btn-primary" onclick="synthVisemes()">🗣️ Synthesize Lip-Sync</button>
+            </div>
+          </div>
+          <div>
+            <label>Audio WAV-to-Viseme Path (haven-voice / Vocal Forge .wav)</label>
+            <div class="btn-row">
+              <input id="visWav" style="flex:1;" placeholder="C:\path\to\speech.wav" />
+              <button class="btn" onclick="analyzeWav()">🎙️ Analyze WAV</button>
+            </div>
+          </div>
+        </div>
+        <pre class="log" id="visLog" style="margin-top:14px;">Ready.</pre>
+      </div>
+    </section>
+
+    <section id="tab-train" class="tab">
+      <h1>⚡ SIMD Temporal Humanoid Motion &amp; Expression Flow DiT</h1>
+      <div class="sub">Train locally on .aflat FP16 motion caches using pure .NET 10 SIMD, sample live animated .bvh clips via Heun ODE, or emit CUDA/TPU scripts.</div>
+      <div class="card">
+        <div class="grid-3">
+          <div><label>Motion Prompt / Gesture</label><input id="moPrompt" value="friendly greeting right hand wave happy smile" /></div>
+          <div><label>Train Steps</label><input id="moSteps" type="number" value="40" /></div>
+          <div><label>Heun ODE Steps</label><input id="moOde" type="number" value="10" /></div>
+        </div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button class="btn btn-primary" onclick="trainMotion()">⚡ Train SIMD Motion DiT</button>
+          <button class="btn" onclick="auditionMotion()">🎬 Audition Motion (.bvh + Live 3D)</button>
+          <button class="btn" onclick="emitKernels()">🚀 Emit CUDA &amp; TPU Scripts</button>
+        </div>
+        <pre class="log" id="trainLog" style="margin-top:14px;">Ready.</pre>
+      </div>
+    </section>
+
+    <section id="tab-export" class="tab">
+      <h1>📦 HavenAvatarBundle Export (.safetensors + GGUF v3 + VRM 1.0)</h1>
+      <div class="sub">Package verified Zero-NaN motion &amp; lip-sync weights alongside your VRM 1.0 companion rig with SHA-256 checksums.</div>
+      <div class="card">
+        <div class="grid-3">
+          <div><label>Bundle Name</label><input id="expName" value="haven-avatar-motion" /></div>
+          <div><label>GGUF v3 Quant</label>
+            <select id="expQuant"><option value="Q8_0" selected>Q8_0</option><option value="F16">F16</option><option value="F32">F32</option></select>
+          </div>
+          <div style="display:flex;align-items:end;"><button class="btn btn-primary" onclick="exportBundle()">📦 Export HavenAvatarBundle</button></div>
+        </div>
+        <pre class="log" id="expLog" style="margin-top:14px;">Ready.</pre>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast"></div>
+
+<script>
+  let animFrames = [], animEdges = [], frameIdx = 0, visFrames = [], yaw = 0.25;
+  function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.display='block'; clearTimeout(window._t); window._t=setTimeout(()=>t.style.display='none',3200); }
+  function showTab(n,b){ document.querySelectorAll('.tab').forEach(s=>s.classList.remove('active')); document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('active')); document.getElementById('tab-'+n).classList.add('active'); if(b)b.classList.add('active'); }
+  async function api(p,o={}){ const r=await fetch(p,{headers:{'Content-Type':'application/json'},...o}); const d=await r.json(); if(!r.ok) throw new Error(d.error||('HTTP '+r.status)); return d; }
+
+  async function refresh(){
+    const ws = await api('/api/workspace');
+    document.getElementById('stAv').textContent = ws.avatarCount;
+    document.getElementById('stMo').textContent = ws.motionClipCount;
+    document.getElementById('stAf').textContent = ws.cachedAflatCount;
+    document.getElementById('stEx').textContent = ws.exportCount;
+  }
+  async function seedKit(){ const r=await api('/api/seed',{method:'POST'}); toast(`Seeded VRM + 4 BVH clips (+${r.added}).`); await refresh(); }
+  async function createRig(){
+    try{
+      const r=await api('/api/rig/create',{method:'POST',body:JSON.stringify({name:document.getElementById('rigName').value})});
+      showAudit(r.audit, r.asset.filePath); toast('Generated canonical VRM 1.0 humanoid rig!'); await refresh();
+    }catch(e){ toast(e.message); }
+  }
+  async function auditRig(){
+    try{
+      const r=await api('/api/rig/audit',{method:'POST',body:JSON.stringify({path:document.getElementById('auditPath').value.trim()})});
+      showAudit(r.audit, r.asset.filePath); toast(`Rig score: ${r.audit.readinessScore}/100`); await refresh();
+    }catch(e){ toast(e.message); }
+  }
+  function showAudit(a, fp){
+    document.getElementById('rigLog').textContent = `File: ${fp}\nFormat: ${a.format.toUpperCase()} | Score: ${a.readinessScore}/100 (${a.grade}) | Sanctuary/Haven Ready: ${a.sanctuaryHavenReady}\nJoints: ${a.jointCount} | Required Bones: ${a.presentRequiredBones}/${a.totalRequiredBones} | Morph Targets: ${a.morphTargetCount}\nSymmetry Deviation: ${a.symmetryDeviationMm} mm | Spring Bones: ${a.hasSpringBones}\nFindings:\n- ` + a.findings.join('\n- ');
+  }
+  async function synthVisemes(){
+    const r=await api('/api/visemes/text',{method:'POST',body:JSON.stringify({text:document.getElementById('visText').value})});
+    visFrames = r.timeline.frames || [];
+    document.getElementById('visLog').textContent = `Generated ${visFrames.length} frames (${r.timeline.durationSec}s @ ${r.timeline.fps}fps)\nPreview: ` + visFrames.slice(0,24).map(f=>`${f.timeSec.toFixed(2)}s:${f.dominantViseme}(${f.mouthOpen})`).join('  ');
+    toast(`Lip-sync timeline active (${visFrames.length} frames)!`);
+  }
+  async function analyzeWav(){
+    try{
+      const r=await api('/api/visemes/wav',{method:'POST',body:JSON.stringify({path:document.getElementById('visWav').value.trim()})});
+      visFrames = r.timeline.frames || [];
+      document.getElementById('visLog').textContent = `Analyzed WAV (${r.timeline.durationSec}s, ${visFrames.length} frames @ ${r.timeline.fps}fps)\nPreview: ` + visFrames.slice(0,24).map(f=>`${f.timeSec.toFixed(2)}s:${f.dominantViseme}(${f.mouthOpen})`).join('  ');
+      toast('WAV lip-sync timeline extracted!');
+    }catch(e){ toast(e.message); }
+  }
+  async function trainMotion(){
+    document.getElementById('trainLog').textContent='Training SIMD Temporal Humanoid Motion Flow DiT...';
+    try{
+      const r=await api('/api/train',{method:'POST',body:JSON.stringify({steps:parseInt(document.getElementById('moSteps').value)})});
+      const t=r.result;
+      document.getElementById('trainLog').textContent=`Run ${t.runId} | Clips: ${t.clipCount} (${t.frameCount}f x ${t.poseDim}ch)\nLoss: ${t.initialLoss} -> ${t.finalLoss} (${t.durationSec}s)\nCheckpoint: ${t.checkpointPath}`;
+      toast(`Trained Motion DiT (${t.initialLoss} -> ${t.finalLoss})`); await refresh();
+    }catch(e){ document.getElementById('trainLog').textContent=e.message; toast(e.message); }
+  }
+  async function auditionMotion(){
+    try{
+      const r=await api('/api/audition',{method:'POST',body:JSON.stringify({prompt:document.getElementById('moPrompt').value,speechText:document.getElementById('visText').value,odeSteps:parseInt(document.getElementById('moOde').value)})});
+      const a=r.audition; animFrames=a.previewFrames; animEdges=a.boneEdges;
+      document.getElementById('trainLog').textContent=`Synthesized ${a.frameCount}f motion in ${a.elapsedMs} ms\nBVH: ${a.bvhPath}\nTimeline JSON: ${a.timelineJsonPath}\nSwitch to Tab 1 to watch the animated 3D rig & viseme face live!`;
+      toast('Live 3D humanoid motion & lip-sync loaded!');
+    }catch(e){ toast(e.message); }
+  }
+  async function emitKernels(){
+    const r=await api('/api/kernels/emit',{method:'POST'});
+    document.getElementById('trainLog').textContent=`CUDA: ${r.cudaScriptPath}\nTPU:  ${r.tpuScriptPath}`;
+    toast('CUDA & Cloud TPU motion scripts emitted.');
+  }
+  async function exportBundle(){
+    try{
+      const r=await api('/api/export',{method:'POST',body:JSON.stringify({bundleName:document.getElementById('expName').value,ggufQuant:document.getElementById('expQuant').value})});
+      const e=r.export;
+      document.getElementById('expLog').textContent=`${e.summary}\nSafeTensors: ${e.safeTensorsPath}\n  SHA-256: ${e.safeTensorsSha256}\nGGUF v3: ${e.ggufPath}\n  SHA-256: ${e.ggufSha256}\nVRM 1.0 Rig: ${e.vrmPath}`;
+      toast('HavenAvatarBundle exported & verified!'); await refresh();
+    }catch(e){ toast(e.message); }
+  }
+
+  // Zero-dependency Live 3D Humanoid Skeleton & Facial Viseme Viewport
+  const cv=document.getElementById('rigCanvas'), ctx=cv.getContext('2d');
+  let tick=0;
+  function renderRig(){
+    requestAnimationFrame(renderRig);
+    tick++; yaw += 0.006;
+    ctx.clearRect(0,0,cv.width,cv.height);
+
+    // Subtle ground grid
+    ctx.strokeStyle='rgba(168,85,247,0.16)'; ctx.lineWidth=1;
+    for(let g=-3; g<=3; g++){
+      ctx.beginPath(); ctx.moveTo(90+g*40, 325); ctx.lineTo(290+g*22, 265); ctx.stroke();
+    }
+
+    const activeF = animFrames.length > 0 ? animFrames[Math.floor(tick/2) % animFrames.length] : null;
+    const vf = visFrames.length > 0 ? visFrames[Math.floor(tick/2) % visFrames.length] : activeF;
+    const mouth = vf ? vf.mouthOpen : (0.1 + 0.08*Math.sin(tick*0.08));
+    const blink = vf ? vf.blink : 0;
+    const visName = vf ? vf.dominantViseme : 'sil';
+    document.getElementById('visPill').textContent = `Viseme: ${visName} · Open: ${mouth.toFixed(2)}`;
+
+    if (activeF && activeF.jointPositions){
+      const jp = activeF.jointPositions, nJ = jp.length/3, proj = [];
+      const cy=Math.cos(yaw), sy=Math.sin(yaw);
+      for(let i=0; i<nJ; i++){
+        let x=jp[i*3], y=jp[i*3+1]-0.92, z=jp[i*3+2];
+        let rx=x*cy - z*sy, rz=x*sy + z*cy;
+        let s = 380 / Math.max(0.5, 2.6 + rz);
+        proj.push([185 + rx*s, 195 - y*s]);
+      }
+      ctx.strokeStyle='#C084FC'; ctx.lineWidth=4; ctx.lineCap='round';
+      for(const [p,c] of animEdges){
+        if(!proj[p]||!proj[c]) continue;
+        ctx.beginPath(); ctx.moveTo(proj[p][0],proj[p][1]); ctx.lineTo(proj[c][0],proj[c][1]); ctx.stroke();
+      }
+      ctx.fillStyle='#FAE8FF';
+      for(const pt of proj){ ctx.beginPath(); ctx.arc(pt[0],pt[1],4.2,0,Math.PI*2); ctx.fill(); }
+    } else {
+      ctx.fillStyle='#94A3B8'; ctx.font='13px Segoe UI';
+      ctx.fillText('Run Train & Audition in Tab 3 to animate the 24-bone 3D rig', 34, 185);
+    }
+
+    // Live Viseme Facial Expression Inset (Right Panel)
+    const fx=435, fy=180;
+    ctx.strokeStyle='rgba(232,121,249,0.55)'; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.ellipse(fx, fy, 54, 68, 0, 0, Math.PI*2); ctx.stroke();
+    // Eyes with real-time blink
+    const eyeH = Math.max(1.5, 9*(1-blink));
+    ctx.fillStyle='#E879F9';
+    ctx.beginPath(); ctx.ellipse(fx-20, fy-16, 9, eyeH, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(fx+20, fy-16, 9, eyeH, 0, 0, Math.PI*2); ctx.fill();
+    // Mouth driven by viseme shape
+    const mw = (visName==='ou'||visName==='oh') ? 14 : (visName==='ih'||visName==='E'||visName==='SS') ? 26 : 20;
+    const mh = Math.max(2.5, 22*mouth);
+    ctx.fillStyle='#F472B6';
+    ctx.beginPath(); ctx.ellipse(fx, fy+28, mw, mh, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='#CBD5E1'; ctx.font='11px Consolas';
+    ctx.fillText(`Viseme: ${visName}`, fx-38, fy+90);
+  }
+  renderRig();
+  refresh();
+</script>
+</body>
+</html>

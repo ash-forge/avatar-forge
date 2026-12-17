@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="AvatarForge.Core/AvatarForge.Core.csproj" />
+  <Project Path="AvatarForge.App/AvatarForge.App.csproj" />
+  <Project Path="AvatarForge.Tests/AvatarForge.Tests.csproj" />
+</Solution>

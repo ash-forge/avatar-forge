@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\AvatarForge.Core\AvatarForge.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>AvatarForge</AssemblyName>
+    <RootNamespace>AvatarForge.App</RootNamespace>
+    <ApplicationIcon>Assets\avatar-forge.ico</ApplicationIcon>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\avatar-forge.ico" />
+  </ItemGroup>
+
+  <Target Name="RemoveReferencedCliApphost" AfterTargets="Build">
+    <Delete Files="$(TargetDir)avatar-forge.exe" Condition="Exists('$(TargetDir)avatar-forge.exe')" />
+  </Target>
+
+</Project>
