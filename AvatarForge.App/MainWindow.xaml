@@ -91,7 +91,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="🧍" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBlock Text="Avatar Forge" FontWeight="Bold" FontSize="14" Foreground="#E879F9" VerticalAlignment="Center" />
-                        <TextBlock Text="v0.1.0  ·  VRM 1.0 Rig, Viseme Lip-Sync &amp; Neural Motion Studio" FontSize="12" Foreground="#94A3B8" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="v0.2.0  ·  VRM 1.0, XWear (.xwear/.xavatar), Viseme Lip-Sync &amp; Neural Motion Studio" FontSize="12" Foreground="#94A3B8" Margin="10,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="🌐 Live 3D Rig UI" Click="BtnOpenWeb_Click" WindowChrome.IsHitTestVisibleInChrome="True" Padding="10,4" Margin="0,0,10,0" FontSize="11.5" />
@@ -123,12 +123,14 @@
                 <Grid Grid.Column="1" Margin="22,18">
                     <DockPanel x:Name="PanelRig">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                            <TextBlock Text="🧍 VRM 1.0 / glTF 2.0 Humanoid Rig Studio" FontSize="20" FontWeight="Bold" />
-                            <TextBlock Text="Drop any .vrm or .glb character here to audit 22-bone humanoid symmetry, skin weights, and Sanctuary/Haven visemes." Foreground="#94A3B8" FontSize="12.5" Margin="0,2,0,10" />
-                            <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="TxtRigPath" Width="400" />
-                                <Button Content="🛡️ Audit .vrm/.glb" Click="BtnAudit_Click" Margin="10,0,0,0" />
-                                <Button Content="✨ Generate VRM + 4 BVH Clips" Style="{StaticResource PrimaryButton}" Click="BtnSeed_Click" Margin="10,0,0,0" />
+                            <TextBlock Text="🧍 VRM 1.0 / glTF / XWear (.xwear &amp; .xavatar) Studio" FontSize="20" FontWeight="Bold" />
+                            <TextBlock Text="Drop any .vrm, .glb, .xavatar, or .xwear file here to audit rigs/wearables or convert bidirectionally between VRoid XWear and VRM 1.0." Foreground="#94A3B8" FontSize="12.5" Margin="0,2,0,10" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBox x:Name="TxtRigPath" Width="380" />
+                                <Button Content="🛡️ Audit" Click="BtnAudit_Click" Margin="8,0,0,0" />
+                                <Button Content="🔄 Convert → .vrm" Click="BtnConvertVrm_Click" Margin="8,0,0,0" />
+                                <Button Content="👗 Pack → .xwear" Click="BtnConvertXWear_Click" Margin="8,0,0,0" />
+                                <Button Content="✨ Seed VRM + 4 BVH" Style="{StaticResource PrimaryButton}" Click="BtnSeed_Click" Margin="8,0,0,0" />
                             </StackPanel>
                         </StackPanel>
                         <TextBox x:Name="TxtRigLog" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" Background="#0B111E" />

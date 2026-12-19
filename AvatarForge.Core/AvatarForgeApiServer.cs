@@ -70,7 +70,17 @@ public sealed class AvatarForgeApiServer : IDisposable
             if (req.HttpMethod == "GET" && path == "/api/health")
             {
                 var s = _mgr.GetSummary();
-                await WriteJsonAsync(res, new { status = "ok", service = "avatar-forge", version = "0.1.0", workspace = s.WorkspacePath, avatars = s.AvatarCount, motionClips = s.MotionClipCount, checkpoints = s.CheckpointCount });
+                await WriteJsonAsync(res, new
+                {
+                    status = "ok",
+                    service = "avatar-forge",
+                    version = "0.2.0",
+                    supportedFormats = new[] { "vrm", "glb", "xwear", "xavatar", "bvh" },
+                    workspace = s.WorkspacePath,
+                    avatars = s.AvatarCount,
+                    motionClips = s.MotionClipCount,
+                    checkpoints = s.CheckpointCount
+                });
                 return;
             }
             if (req.HttpMethod == "GET" && path == "/api/workspace") { await WriteJsonAsync(res, _mgr.GetSummary()); return; }
@@ -94,6 +104,14 @@ public sealed class AvatarForgeApiServer : IDisposable
                 if (string.IsNullOrWhiteSpace(body.Path)) throw new ArgumentException("path is required.");
                 var (asset, audit) = _mgr.ImportAndAuditAvatar(body.Path);
                 await WriteJsonAsync(res, new { asset, audit });
+                return;
+            }
+            if (req.HttpMethod == "POST" && path == "/api/rig/convert")
+            {
+                var body = await ReadJsonAsync<ConvertReq>(req) ?? throw new ArgumentException("Invalid convert payload.");
+                if (string.IsNullOrWhiteSpace(body.Path)) throw new ArgumentException("path is required.");
+                var (asset, report) = _mgr.ConvertAvatarFormat(body.Path, body.TargetFormat ?? "vrm", body.OutputPath);
+                await WriteJsonAsync(res, new { asset, report });
                 return;
             }
             if (req.HttpMethod == "POST" && path == "/api/visemes/text")
@@ -186,6 +204,7 @@ public sealed class AvatarForgeApiServer : IDisposable
 
     private sealed class RigCreateReq { public string? Name { get; set; } }
     private sealed class PathReq { public string? Path { get; set; } }
+    private sealed class ConvertReq { public string? Path { get; set; } public string? TargetFormat { get; set; } public string? OutputPath { get; set; } }
     private sealed class VisemeTextReq { public string? Text { get; set; } public int? Fps { get; set; } }
     private sealed class AuditionReq { public string? CheckpointPath { get; set; } public string? Prompt { get; set; } public string? SpeechText { get; set; } public int? OdeSteps { get; set; } public int? Seed { get; set; } }
     private sealed class ExportReq { public string? CheckpointPath { get; set; } public string? BundleName { get; set; } public string? GgufQuant { get; set; } }

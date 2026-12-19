@@ -427,10 +427,18 @@ public static class AvatarRigEngine
         return AuditVrmOrGlb(outputPath);
     }
 
+    /// <summary>
+    /// Audits any supported avatar or wearable container (.vrm, .glb, .xavatar, .xwear, .xwer).
+    /// </summary>
+    public static AvatarRigAuditReport AuditAvatar(string path) => AuditVrmOrGlb(path);
+
     public static AvatarRigAuditReport AuditVrmOrGlb(string path)
     {
         if (!File.Exists(path))
             throw new FileNotFoundException($"Avatar file not found: {path}");
+
+        if (XWearCodec.IsXWearContainer(path))
+            return XWearCodec.AuditXWearPackage(path);
 
         byte[] bytes = File.ReadAllBytes(path);
         var report = new AvatarRigAuditReport

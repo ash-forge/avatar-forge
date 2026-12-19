@@ -24,7 +24,7 @@ public static class Program
                     int port = int.TryParse(GetArg(args, "--port"), out int p) ? p : AvatarForgeApiServer.DefaultPort;
                     using var server = new AvatarForgeApiServer(mgr, host, port);
                     server.Start();
-                    Console.WriteLine($"Avatar Forge v0.1.0 serving at {server.BaseUrl}");
+                    Console.WriteLine($"Avatar Forge v0.2.0 serving at {server.BaseUrl}");
                     Console.WriteLine($"Workspace: {mgr.Paths.Root}");
                     using var stop = new ManualResetEventSlim(false);
                     Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Set(); };
@@ -42,8 +42,20 @@ public static class Program
                 {
                     string? file = GetArg(args, "--file") ?? (args.Length >= 2 ? args[1] : null);
                     if (string.IsNullOrWhiteSpace(file)) { Console.Error.WriteLine("Missing --file"); return 1; }
-                    var rep = AvatarRigEngine.AuditVrmOrGlb(file);
-                    Console.WriteLine($"Avatar Rig Audit [{rep.FileName}] ({rep.Format}): {rep.ReadinessScore}/100 ({rep.Grade}) | Bones={rep.PresentRequiredBones}/{rep.TotalRequiredBones} | Morphs={rep.MorphTargetCount} | SanctuaryReady={rep.SanctuaryHavenReady}");
+                    var rep = AvatarRigEngine.AuditAvatar(file);
+                    string extra = rep.XWearItemType != null ? $" | XWearType={rep.XWearItemType} | Meshes/Res={rep.XWearResourceCount} | Textures={rep.TextureCount}" : "";
+                    Console.WriteLine($"Avatar Rig Audit [{rep.FileName}] ({rep.Format}): {rep.ReadinessScore}/100 ({rep.Grade}) | Bones={rep.PresentRequiredBones}/{rep.TotalRequiredBones} | Verts={rep.VertexCount} | Morphs={rep.MorphTargetCount}{extra} | SanctuaryReady={rep.SanctuaryHavenReady}");
+                    return 0;
+                }
+                case "convert":
+                {
+                    string? file = GetArg(args, "--file") ?? (args.Length >= 2 ? args[1] : null);
+                    string target = GetArg(args, "--to") ?? "vrm";
+                    string? outPath = GetArg(args, "--out");
+                    if (string.IsNullOrWhiteSpace(file)) { Console.Error.WriteLine("Missing --file"); return 1; }
+                    var (_, report) = mgr.ConvertAvatarFormat(file, target, outPath);
+                    Console.WriteLine(report.Summary);
+                    Console.WriteLine($"Output: {report.OutputPath}");
                     return 0;
                 }
                 case "visemes":
@@ -96,12 +108,13 @@ public static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("""
-            Avatar Forge v0.1.0 — Zero-NuGet .NET 10 VRM/glTF Rig, Viseme Lip-Sync & Neural Motion Studio
+            Avatar Forge v0.2.0 — Zero-NuGet .NET 10 VRM / glTF / XWear (.xwear & .xavatar) Studio
 
             Commands:
               serve [--host 127.0.0.1] [--port 19000] [--workspace <dir>]
               seed [--workspace <dir>]
-              audit-rig --file <path.vrm|glb>
+              audit-rig --file <path.vrm|glb|xwear|xavatar>
+              convert --file <input> --to <vrm|xavatar|xwear> [--out <outputPath>] [--workspace <dir>]
               visemes [--wav <speech.wav> | --text "Hello Haven"]
               train [--steps 40] [--workspace <dir>]
               export [--quant Q8_0|F16|F32] [--workspace <dir>]

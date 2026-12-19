@@ -9,7 +9,7 @@ public static class Program
 
     public static async Task<int> Main()
     {
-        Console.WriteLine("🧍 Avatar Forge v0.1.0 — Automated Verification Suite");
+        Console.WriteLine("🧍 Avatar Forge v0.2.0 — Automated Verification Suite");
         Console.WriteLine(new string('═', 64));
 
         string root = Path.Combine(Path.GetTempPath(), $"avatar-forge-test-{Guid.NewGuid():N}");
@@ -27,6 +27,9 @@ public static class Program
             await Run("8. CUDA & Cloud TPU Motion Kernel Script Emission", () => TestKernelEmission(root));
             await Run("9. HavenAvatarBundle SafeTensors + GGUF v3 Q8_0 + VRM Export", () => TestBundleExport(root));
             await Run("10. Live HTTP API End-to-End (Ephemeral Port 19009) & CLI Smoke", () => TestHttpAndCli(root));
+            await Run("11. VRoid .xavatar (XItemV2 Base) Round-Trip VRM -> XAvatar -> VRM", () => TestXAvatarRoundTrip(root));
+            await Run("12. VRoid .xwear (Dress Wearable) Binary Mesh, PNG Texture & VRM Export", () => TestXWearDressPackage(root));
+            await Run("13. Live HTTP /api/rig/convert & CLI convert (.xwear <-> .vrm)", () => TestXWearHttpAndCli(root));
         }
         finally
         {
@@ -172,5 +175,203 @@ public static class Program
 
         int rc = AvatarForge.Core.Program.Main(new[] { "--help" });
         Assert(rc == 0, "CLI --help failed.");
+    }
+
+    private static void TestXAvatarRoundTrip(string root)
+    {
+        string vrmIn = Path.Combine(root, "base_in.vrm");
+        AvatarRigEngine.WriteCanonicalVrmAvatar(vrmIn, "HavenBase");
+
+        string xavatarPath = Path.Combine(root, "HavenBase.xavatar");
+        var toX = XWearCodec.ConvertVrmToXWear(vrmIn, xavatarPath, asBaseAvatar: true);
+        Assert(File.Exists(xavatarPath) && XWearCodec.IsXWearContainer(xavatarPath), "Failed to create .xavatar package.");
+        Assert(toX.OutputAudit != null && toX.OutputAudit.Format == "xavatar-v2", $"Unexpected xavatar format: {toX.OutputAudit?.Format}");
+        Assert(toX.OutputAudit!.XWearItemType == "Base" && toX.OutputAudit.PresentRequiredBones == toX.OutputAudit.TotalRequiredBones,
+            $"Missing bones in xavatar: {toX.OutputAudit.PresentRequiredBones}/{toX.OutputAudit.TotalRequiredBones}");
+        Assert(toX.OutputAudit.SkinWeightsNormalized && toX.OutputAudit.MorphTargetCount == 7 && toX.OutputAudit.SanctuaryHavenReady,
+            $"XAvatar audit failed: score={toX.OutputAudit.ReadinessScore}, morphs={toX.OutputAudit.MorphTargetCount}");
+
+        string vrmBack = Path.Combine(root, "HavenBase_back.vrm");
+        var toVrm = XWearCodec.ConvertXWearToVrm(xavatarPath, vrmBack);
+        Assert(File.Exists(vrmBack) && toVrm.OutputAudit != null, "Converted .vrm missing.");
+        Assert(toVrm.VertexCount == toX.VertexCount && toVrm.TriangleCount == toX.TriangleCount && toVrm.BlendShapeCount == 7,
+            $"Geometry/morph mismatch on round-trip: v={toVrm.VertexCount}/{toX.VertexCount}, t={toVrm.TriangleCount}/{toX.TriangleCount}, m={toVrm.BlendShapeCount}");
+        Assert(toVrm.OutputAudit!.Format == "vrm-1.0" && toVrm.OutputAudit.SanctuaryHavenReady && toVrm.OutputAudit.ReadinessScore >= 95.0,
+            $"Round-trip VRM audit score too low: {toVrm.OutputAudit.ReadinessScore}");
+    }
+
+    private static void TestXWearDressPackage(string root)
+    {
+        // Construct a realistic Dress (.xwear) outfit ZIP with partial bone map (jacket: spine/chest/arms),
+        // binary MeshInfo quad+tri geometry, PNG texture, Thumbnail.png, and VRCPhysBone physics component.
+        string xwearPath = Path.Combine(root, "cyber_jacket.xwear");
+        string resGuid = Guid.NewGuid().ToString("D");
+        string meshGuid = Guid.NewGuid().ToString("D");
+        string texGuid = Guid.NewGuid().ToString("D");
+        string gSpine = Guid.NewGuid().ToString("D");
+        string gChest = Guid.NewGuid().ToString("D");
+        string gLArm = Guid.NewGuid().ToString("D");
+        string gRArm = Guid.NewGuid().ToString("D");
+        string gMeshObj = Guid.NewGuid().ToString("D");
+
+        var mesh = new XWearCodec.ParsedMeshInfo
+        {
+            MeshGuid = meshGuid,
+            Name = "CyberJacket_Body",
+            Version = 1,
+            Vertices = new[]
+            {
+                new System.Numerics.Vector3(-0.20f, 1.10f, 0.12f),
+                new System.Numerics.Vector3( 0.20f, 1.10f, 0.12f),
+                new System.Numerics.Vector3( 0.22f, 1.45f, 0.10f),
+                new System.Numerics.Vector3(-0.22f, 1.45f, 0.10f)
+            },
+            Normals = new[]
+            {
+                System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitZ,
+                System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitZ
+            },
+            Uvs = new[]
+            {
+                new[] { new System.Numerics.Vector2(0, 0), new System.Numerics.Vector2(1, 0), new System.Numerics.Vector2(1, 1), new System.Numerics.Vector2(0, 1) },
+                Array.Empty<System.Numerics.Vector2>(), Array.Empty<System.Numerics.Vector2>(), Array.Empty<System.Numerics.Vector2>()
+            },
+            BoneWeights = new[]
+            {
+                (0.7f, 0.3f, 0f, 0f, 0, 1, 0, 0),
+                (0.7f, 0.3f, 0f, 0f, 0, 1, 0, 0),
+                (0.5f, 0.5f, 0f, 0f, 1, 3, 0, 0),
+                (0.5f, 0.5f, 0f, 0f, 1, 2, 0, 0)
+            },
+            BindPosesColMajor = Enumerable.Range(0, 4).Select(_ => new float[] { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 }).ToArray()
+        };
+        mesh.SubMeshes.Add((2, new[] { 0, 1, 2, 3 })); // Unity Quads -> triangulates to 2 triangles
+
+        // Minimal valid 1x1 PNG header bytes
+        byte[] fakePng = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+
+        using (var zip = System.IO.Compression.ZipFile.Open(xwearPath, System.IO.Compression.ZipArchiveMode.Create, Encoding.UTF8))
+        {
+            void AddText(string name, string txt)
+            {
+                using var s = zip.CreateEntry(name).Open();
+                var b = Encoding.UTF8.GetBytes(txt);
+                s.Write(b, 0, b.Length);
+            }
+            void AddBytes(string name, byte[] b)
+            {
+                using var s = zip.CreateEntry(name).Open();
+                s.Write(b, 0, b.Length);
+            }
+
+            AddBytes("Thumbnail.png", fakePng);
+            AddBytes($"Textures/{texGuid}.png", fakePng);
+            AddBytes($"Mesh/{meshGuid}", XWearCodec.WriteMeshInfoBinary(mesh));
+            AddText("Body/XItem.json", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                XItemVersion = 2,
+                XResourceMaterials = new[] { new { Guid = Guid.NewGuid().ToString("D"), Name = "JacketMat" } },
+                XResourceTextures = new[] { new { Guid = texGuid } },
+                XResourceInfoList = new[] { new { Guid = resGuid, Type = 1 } }
+            }));
+            AddText($"Body/XResources/{resGuid}", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Name = "CyberJacket",
+                Guid = resGuid,
+                RootGameObject = new
+                {
+                    Guid = gSpine, Name = "J_Bip_C_Spine",
+                    Transform = new { Position = new { x = 0, y = 1.1f, z = 0 }, LocalPosition = new { x = 0, y = 1.1f, z = 0 }, LocalRotation = new { x = 0, y = 0, z = 0, w = 1 }, LocalScale = new { x = 1, y = 1, z = 1 } },
+                    Children = new object[]
+                    {
+                        new { Guid = gChest, Name = "J_Bip_C_Chest", Transform = new { Position = new { x = 0, y = 1.3f, z = 0 }, LocalPosition = new { x = 0, y = 0.2f, z = 0 }, LocalRotation = new { x = 0, y = 0, z = 0, w = 1 }, LocalScale = new { x = 1, y = 1, z = 1 } }, Children = new object[]
+                        {
+                            new { Guid = gLArm, Name = "J_Bip_L_UpperArm", Transform = new { Position = new { x = 0.18f, y = 1.4f, z = 0 }, LocalPosition = new { x = 0.18f, y = 0.1f, z = 0 }, LocalRotation = new { x = 0, y = 0, z = 0, w = 1 }, LocalScale = new { x = 1, y = 1, z = 1 } }, Children = Array.Empty<object>() },
+                            new { Guid = gRArm, Name = "J_Bip_R_UpperArm", Transform = new { Position = new { x = -0.18f, y = 1.4f, z = 0 }, LocalPosition = new { x = -0.18f, y = 0.1f, z = 0 }, LocalRotation = new { x = 0, y = 0, z = 0, w = 1 }, LocalScale = new { x = 1, y = 1, z = 1 } }, Children = Array.Empty<object>() }
+                        } }
+                    }
+                },
+                XResourceHumanoidMap = new
+                {
+                    HumanoidBones = new[]
+                    {
+                        new { HumanBodyBones = 7, BoneGuid = gSpine },
+                        new { HumanBodyBones = 8, BoneGuid = gChest },
+                        new { HumanBodyBones = 13, BoneGuid = gLArm },
+                        new { HumanBodyBones = 14, BoneGuid = gRArm }
+                    }
+                },
+                Components = new object[]
+                {
+                    new
+                    {
+                        ComponentType = "SkinnedMeshRenderer",
+                        MeshGuid = meshGuid,
+                        GameObjectGuid = gMeshObj,
+                        RootBoneGuid = gSpine,
+                        Bones = new[]
+                        {
+                            new { Index = 0, BoneGuid = gSpine },
+                            new { Index = 1, BoneGuid = gChest },
+                            new { Index = 2, BoneGuid = gLArm },
+                            new { Index = 3, BoneGuid = gRArm }
+                        }
+                    },
+                    new { ComponentType = "VRCPhysBone", GameObjectGuid = gChest }
+                }
+            }));
+        }
+
+        // Audit via AvatarRigEngine auto-dispatch
+        var rep = AvatarRigEngine.AuditVrmOrGlb(xwearPath);
+        Assert(rep.Format == "xwear-v2" && rep.XWearItemType == "Dress", $"Expected xwear-v2 Dress, got {rep.Format}/{rep.XWearItemType}");
+        Assert(rep.VertexCount == 4 && rep.TextureCount >= 1 && rep.MaterialCount == 1 && rep.HasThumbnail && rep.HasSpringBones,
+            $"Wearable metadata mismatch: v={rep.VertexCount}, tex={rep.TextureCount}, mat={rep.MaterialCount}, thumb={rep.HasThumbnail}, spring={rep.HasSpringBones}");
+        Assert(rep.SkinWeightsNormalized && rep.SanctuaryHavenReady && rep.ReadinessScore >= 95.0,
+            $"Wearable audit failed: score={rep.ReadinessScore} ({rep.Grade})");
+
+        // Convert .xwear Dress -> .vrm (quads triangulated to 2 tris, PNG texture embedded)
+        string outVrm = Path.Combine(root, "cyber_jacket.vrm");
+        var conv = XWearCodec.ConvertXWearToVrm(xwearPath, outVrm);
+        Assert(File.Exists(outVrm) && conv.VertexCount == 4 && conv.TriangleCount == 2 && conv.EmbeddedTextures == 1 && conv.BoneCount == 4,
+            $"Wearable convert mismatch: v={conv.VertexCount}, t={conv.TriangleCount}, tex={conv.EmbeddedTextures}, bones={conv.BoneCount}");
+    }
+
+    private static async Task TestXWearHttpAndCli(string root)
+    {
+        string ws = Path.Combine(root, "ws_xwear");
+        var mgr = new AvatarWorkspaceManager(ws);
+        var (vrmAsset, _) = mgr.CreateCanonicalStarterAvatar("FriendAvatar");
+
+        using var server = new AvatarForgeApiServer(mgr, "127.0.0.1", 19010);
+        server.Start();
+        using var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:19010") };
+
+        string health = await http.GetStringAsync("/api/health");
+        Assert(health.Contains("\"xwear\"") && health.Contains("\"xavatar\""), "Health missing xwear/xavatar formats.");
+
+        // HTTP convert .vrm -> .xwear
+        string payload1 = System.Text.Json.JsonSerializer.Serialize(new { path = vrmAsset.FilePath, targetFormat = "xwear" });
+        var r1 = await http.PostAsync("/api/rig/convert", new StringContent(payload1, Encoding.UTF8, "application/json"));
+        r1.EnsureSuccessStatusCode();
+        string body1 = await r1.Content.ReadAsStringAsync();
+        Assert(body1.Contains("xwear-v2"), $"Expected xwear-v2 in convert response: {body1}");
+
+        string xwearOut = Path.Combine(mgr.Paths.AvatarsDir, "FriendAvatar.xwear");
+        Assert(File.Exists(xwearOut), "HTTP convert did not write .xwear output.");
+
+        // HTTP audit .xwear
+        string payload2 = System.Text.Json.JsonSerializer.Serialize(new { path = xwearOut });
+        var r2 = await http.PostAsync("/api/rig/audit", new StringContent(payload2, Encoding.UTF8, "application/json"));
+        r2.EnsureSuccessStatusCode();
+        Assert((await r2.Content.ReadAsStringAsync()).Contains("\"xwear-v2\""), "HTTP audit failed on .xwear.");
+        server.Stop();
+
+        // CLI audit-rig & convert smoke
+        int rc1 = AvatarForge.Core.Program.Main(new[] { "audit-rig", "--file", xwearOut, "--workspace", ws });
+        Assert(rc1 == 0, "CLI audit-rig on .xwear failed.");
+        string cliVrm = Path.Combine(root, "cli_out.vrm");
+        int rc2 = AvatarForge.Core.Program.Main(new[] { "convert", "--file", xwearOut, "--to", "vrm", "--out", cliVrm, "--workspace", ws });
+        Assert(rc2 == 0 && File.Exists(cliVrm), "CLI convert .xwear -> .vrm failed.");
     }
 }

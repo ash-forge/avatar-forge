@@ -62,7 +62,7 @@ public partial class MainWindow : Window
     private void RefreshStats()
     {
         var s = _mgr.GetSummary();
-        TxtStats.Text = $"VRM Rigs: {s.AvatarCount} | BVH: {s.MotionClipCount}\n.aflat: {s.CachedAflatCount} | GGUF: {s.ExportCount}";
+        TxtStats.Text = $"Avatars/XWear: {s.AvatarCount} | BVH: {s.MotionClipCount}\n.aflat: {s.CachedAflatCount} | GGUF: {s.ExportCount}";
     }
 
     private void BtnSeed_Click(object sender, RoutedEventArgs e)
@@ -83,7 +83,34 @@ public partial class MainWindow : Window
         try
         {
             var (asset, rep) = _mgr.ImportAndAuditAvatar(TxtRigPath.Text.Trim());
-            TxtRigLog.Text = $"Audited {asset.Name} ({rep.Format.ToUpperInvariant()})\r\nScore: {rep.ReadinessScore}/100 ({rep.Grade}) | Sanctuary/Haven Ready: {rep.SanctuaryHavenReady}\r\nJoints: {rep.JointCount} | Bones: {rep.PresentRequiredBones}/{rep.TotalRequiredBones} | Symmetry: {rep.SymmetryDeviationMm} mm\r\n- " + string.Join("\r\n- ", rep.Findings);
+            string xwearLine = rep.XWearItemType != null
+                ? $"\r\nXWear Package: Type={rep.XWearItemType} | Resources={rep.XWearResourceCount} | Materials={rep.MaterialCount} | Textures={rep.TextureCount} | Thumbnail={rep.HasThumbnail}"
+                : "";
+            TxtRigLog.Text = $"Audited {asset.Name} ({rep.Format.ToUpperInvariant()})\r\nScore: {rep.ReadinessScore}/100 ({rep.Grade}) | Sanctuary/Haven Ready: {rep.SanctuaryHavenReady}\r\nJoints: {rep.JointCount} | Required Bones: {rep.PresentRequiredBones}/{rep.TotalRequiredBones} | Verts: {rep.VertexCount:N0} | Morphs: {rep.MorphTargetCount} | Symmetry: {rep.SymmetryDeviationMm} mm{xwearLine}\r\n- " + string.Join("\r\n- ", rep.Findings);
+            RefreshStats();
+        }
+        catch (Exception ex) { TxtRigLog.Text = ex.Message; }
+    }
+
+    private void BtnConvertVrm_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var (_, report) = _mgr.ConvertAvatarFormat(TxtRigPath.Text.Trim(), "vrm");
+            TxtRigPath.Text = report.OutputPath;
+            TxtRigLog.Text = $"{report.Summary}\r\nOutput VRM 1.0: {report.OutputPath}\r\nMeshes: {report.MeshCount} | Verts: {report.VertexCount:N0} | Tris: {report.TriangleCount:N0} | Bones: {report.BoneCount} | BlendShapes: {report.BlendShapeCount} | Textures: {report.EmbeddedTextures}";
+            RefreshStats();
+        }
+        catch (Exception ex) { TxtRigLog.Text = ex.Message; }
+    }
+
+    private void BtnConvertXWear_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var (_, report) = _mgr.ConvertAvatarFormat(TxtRigPath.Text.Trim(), "xwear");
+            TxtRigPath.Text = report.OutputPath;
+            TxtRigLog.Text = $"{report.Summary}\r\nOutput XWear: {report.OutputPath}\r\nMeshes: {report.MeshCount} | Verts: {report.VertexCount:N0} | Tris: {report.TriangleCount:N0} | Mapped Bones: {report.BoneCount} | BlendShapes: {report.BlendShapeCount}";
             RefreshStats();
         }
         catch (Exception ex) { TxtRigLog.Text = ex.Message; }

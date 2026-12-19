@@ -42,9 +42,9 @@ public sealed class AvatarWorkspaceManager
         {
             return new AvatarWorkspaceSummary
             {
-                Version = "0.1.0",
+                Version = "0.2.0",
                 WorkspacePath = Paths.Root,
-                AvatarCount = _assets.Count(a => a.Kind is "vrm" or "glb"),
+                AvatarCount = _assets.Count(a => a.Kind is "vrm" or "glb" or "xavatar" or "xwear"),
                 MotionClipCount = _assets.Count(a => a.Kind == "bvh"),
                 CachedAflatCount = Directory.GetFiles(Paths.CacheDir, "*.aflat").Length,
                 CheckpointCount = Directory.GetFiles(Paths.CheckpointsDir, "*.afckpt").Length,
@@ -82,21 +82,89 @@ public sealed class AvatarWorkspaceManager
     public (AvatarAssetEntry Asset, AvatarRigAuditReport Audit) ImportAndAuditAvatar(string path)
     {
         string full = Path.GetFullPath(path);
-        var audit = AvatarRigEngine.AuditVrmOrGlb(full);
+        var audit = AvatarRigEngine.AuditAvatar(full);
         string ext = Path.GetExtension(full).TrimStart('.').ToLowerInvariant();
+        string kind = ext switch
+        {
+            "vrm" => "vrm",
+            "xavatar" => "xavatar",
+            "xwear" or "xwer" => string.Equals(audit.XWearItemType, "Base", StringComparison.OrdinalIgnoreCase) ? "xavatar" : "xwear",
+            _ => audit.Format.StartsWith("xavatar", StringComparison.OrdinalIgnoreCase) ? "xavatar"
+               : audit.Format.StartsWith("xwear", StringComparison.OrdinalIgnoreCase) ? "xwear"
+               : "glb"
+        };
         var entry = new AvatarAssetEntry
         {
             Id = $"av_{RandomNumberGenerator.GetHexString(6).ToLowerInvariant()}",
             Name = Path.GetFileNameWithoutExtension(full),
             FilePath = full,
-            Kind = ext == "vrm" ? "vrm" : "glb",
+            Kind = kind,
             ReadinessScore = audit.ReadinessScore,
             SanctuaryHavenReady = audit.SanctuaryHavenReady,
             JointCount = audit.JointCount,
             AddedAtUtc = DateTime.UtcNow
         };
-        lock (_sync) { _assets.Add(entry); SaveManifestLocked(); }
+        lock (_sync)
+        {
+            _assets.RemoveAll(a => a.FilePath.Equals(full, StringComparison.OrdinalIgnoreCase));
+            _assets.Add(entry);
+            SaveManifestLocked();
+        }
         return (entry, audit);
+    }
+
+    public (AvatarAssetEntry Asset, XWearConvertReport Report) ConvertAvatarFormat(string inputPath, string targetFormat, string? outputPath = null)
+    {
+        string fullIn = Path.GetFullPath(inputPath);
+        if (!File.Exists(fullIn))
+            throw new FileNotFoundException($"Avatar file not found: {fullIn}");
+
+        string target = targetFormat.Trim().TrimStart('.').ToLowerInvariant();
+        if (target == "xwer") target = "xwear";
+        if (target is not ("vrm" or "xavatar" or "xwear"))
+            throw new ArgumentException("targetFormat must be 'vrm', 'xavatar', or 'xwear'.");
+
+        string stem = Path.GetFileNameWithoutExtension(fullIn);
+        string safeStem = new(stem.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
+        if (string.IsNullOrWhiteSpace(safeStem)) safeStem = "converted_avatar";
+
+        string outPath = string.IsNullOrWhiteSpace(outputPath)
+            ? Path.Combine(Paths.AvatarsDir, $"{safeStem}.{target}")
+            : Path.GetFullPath(outputPath);
+
+        XWearConvertReport report;
+        if (target == "vrm")
+        {
+            if (!XWearCodec.IsXWearContainer(fullIn))
+                throw new ArgumentException("Converting to .vrm expects an .xwear or .xavatar input package.");
+            report = XWearCodec.ConvertXWearToVrm(fullIn, outPath);
+        }
+        else
+        {
+            if (XWearCodec.IsXWearContainer(fullIn))
+                throw new ArgumentException("Input is already an .xwear/.xavatar package. Convert it to 'vrm' first.");
+            report = XWearCodec.ConvertVrmToXWear(fullIn, outPath, asBaseAvatar: target == "xavatar");
+        }
+
+        var audit = report.OutputAudit ?? AvatarRigEngine.AuditAvatar(outPath);
+        var entry = new AvatarAssetEntry
+        {
+            Id = $"av_{RandomNumberGenerator.GetHexString(6).ToLowerInvariant()}",
+            Name = Path.GetFileNameWithoutExtension(outPath),
+            FilePath = outPath,
+            Kind = target,
+            ReadinessScore = audit.ReadinessScore,
+            SanctuaryHavenReady = audit.SanctuaryHavenReady,
+            JointCount = audit.JointCount,
+            AddedAtUtc = DateTime.UtcNow
+        };
+        lock (_sync)
+        {
+            _assets.RemoveAll(a => a.FilePath.Equals(outPath, StringComparison.OrdinalIgnoreCase));
+            _assets.Add(entry);
+            SaveManifestLocked();
+        }
+        return (entry, report);
     }
 
     public int SeedStarterKit()

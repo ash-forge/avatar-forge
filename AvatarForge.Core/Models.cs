@@ -44,7 +44,28 @@ public sealed class AvatarRigAuditReport
     public double ReadinessScore { get; set; }
     public string Grade { get; set; } = "A";
     public bool SanctuaryHavenReady { get; set; }
+    public string? XWearItemType { get; set; } // "Base" (xavatar) | "Dress" (xwear)
+    public int XWearResourceCount { get; set; }
+    public int MaterialCount { get; set; }
+    public int TextureCount { get; set; }
+    public bool HasThumbnail { get; set; }
     public List<string> Findings { get; set; } = new();
+}
+
+public sealed class XWearConvertReport
+{
+    public string InputPath { get; set; } = string.Empty;
+    public string OutputPath { get; set; } = string.Empty;
+    public string SourceFormat { get; set; } = string.Empty;
+    public string TargetFormat { get; set; } = string.Empty;
+    public int MeshCount { get; set; }
+    public int VertexCount { get; set; }
+    public int TriangleCount { get; set; }
+    public int BoneCount { get; set; }
+    public int BlendShapeCount { get; set; }
+    public int EmbeddedTextures { get; set; }
+    public AvatarRigAuditReport? OutputAudit { get; set; }
+    public string Summary { get; set; } = string.Empty;
 }
 
 public sealed class BvhMotionClip
@@ -80,7 +101,7 @@ public sealed class AvatarAssetEntry
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string FilePath { get; set; } = string.Empty;
-    public string Kind { get; set; } = "vrm"; // "vrm" | "glb" | "bvh"
+    public string Kind { get; set; } = "vrm"; // "vrm" | "glb" | "xavatar" | "xwear" | "bvh"
     public double ReadinessScore { get; set; }
     public bool SanctuaryHavenReady { get; set; }
     public int JointCount { get; set; }

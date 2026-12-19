@@ -47,7 +47,7 @@
       <div class="brand-icon">🧍</div>
       <div>
         <div style="font-weight:800;font-size:15px;">Avatar Forge</div>
-        <div style="font-size:11px;color:var(--accent-soft);">v0.1.0 · VRM &amp; Motion</div>
+        <div style="font-size:11px;color:var(--accent-soft);">v0.2.0 · VRM, XWear &amp; Motion</div>
       </div>
     </div>
     <button class="nav-btn active" onclick="showTab('rig',this)">🧍 1. VRM Rig &amp; Auditor</button>
@@ -55,7 +55,7 @@
     <button class="nav-btn" onclick="showTab('train',this)">⚡ 3. Neural Motion DiT</button>
     <button class="nav-btn" onclick="showTab('export',this)">📦 4. HavenAvatarBundle</button>
     <div class="stats">
-      <div class="row"><span>VRM/GLB Rigs</span><strong id="stAv">0</strong></div>
+      <div class="row"><span>VRM / XWear Assets</span><strong id="stAv">0</strong></div>
       <div class="row"><span>BVH Clips</span><strong id="stMo">0</strong></div>
       <div class="row"><span>.aflat Caches</span><strong id="stAf">0</strong></div>
       <div class="row"><span>GGUF Bundles</span><strong id="stEx">0</strong></div>
@@ -64,8 +64,8 @@
 
   <main class="main">
     <section id="tab-rig" class="tab active">
-      <h1>🧍 VRM 1.0 / glTF 2.0 Humanoid Rig &amp; Sanctuary Auditor</h1>
-      <div class="sub">Generate canonical 24-bone skinned VRM 1.0 avatars with spring-bone physics &amp; 7 morph targets, or audit existing .vrm/.glb characters.</div>
+      <h1>🧍 VRM 1.0 / glTF / XWear (.xwear &amp; .xavatar) Rig Studio</h1>
+      <div class="sub">Generate canonical 24-bone skinned VRM 1.0 avatars, audit .vrm/.glb/.xwear/.xavatar packages, and convert bidirectionally between VRoid XWear and VRM 1.0.</div>
       <div class="card">
         <div class="grid-2">
           <div>
@@ -77,10 +77,13 @@
             </div>
           </div>
           <div>
-            <label>Audit Existing Local .vrm or .glb</label>
+            <label>Audit or Convert Local .vrm / .glb / .xwear / .xavatar</label>
             <div class="btn-row">
-              <input id="auditPath" style="flex:1;" placeholder="C:\path\to\avatar.vrm" />
-              <button class="btn" onclick="auditRig()">🛡️ Audit Rig</button>
+              <input id="auditPath" style="flex:1;" placeholder="C:\path\to\outfit.xwear or avatar.vrm" />
+              <button class="btn" onclick="auditRig()">🛡️ Audit</button>
+              <button class="btn" onclick="convertRig('vrm')">🔄 → .vrm</button>
+              <button class="btn" onclick="convertRig('xavatar')">👤 → .xavatar</button>
+              <button class="btn" onclick="convertRig('xwear')">👗 → .xwear</button>
             </div>
           </div>
         </div>
@@ -185,8 +188,17 @@
       showAudit(r.audit, r.asset.filePath); toast(`Rig score: ${r.audit.readinessScore}/100`); await refresh();
     }catch(e){ toast(e.message); }
   }
+  async function convertRig(target){
+    try{
+      const r=await api('/api/rig/convert',{method:'POST',body:JSON.stringify({path:document.getElementById('auditPath').value.trim(), targetFormat: target})});
+      document.getElementById('auditPath').value = r.report.outputPath;
+      document.getElementById('rigLog').textContent = `${r.report.summary}\nOutput: ${r.report.outputPath}\nMeshes: ${r.report.meshCount} | Verts: ${r.report.vertexCount} | Tris: ${r.report.triangleCount} | Bones: ${r.report.boneCount} | BlendShapes: ${r.report.blendShapeCount} | Textures: ${r.report.embeddedTextures}`;
+      toast(`Converted -> .${target}`); await refresh();
+    }catch(e){ document.getElementById('rigLog').textContent = e.message; toast(e.message); }
+  }
   function showAudit(a, fp){
-    document.getElementById('rigLog').textContent = `File: ${fp}\nFormat: ${a.format.toUpperCase()} | Score: ${a.readinessScore}/100 (${a.grade}) | Sanctuary/Haven Ready: ${a.sanctuaryHavenReady}\nJoints: ${a.jointCount} | Required Bones: ${a.presentRequiredBones}/${a.totalRequiredBones} | Morph Targets: ${a.morphTargetCount}\nSymmetry Deviation: ${a.symmetryDeviationMm} mm | Spring Bones: ${a.hasSpringBones}\nFindings:\n- ` + a.findings.join('\n- ');
+    const xw = a.xWearItemType ? `\nXWear Package: Type=${a.xWearItemType} | Resources=${a.xWearResourceCount} | Materials=${a.materialCount} | Textures=${a.textureCount} | Thumbnail=${a.hasThumbnail}` : '';
+    document.getElementById('rigLog').textContent = `File: ${fp}\nFormat: ${a.format.toUpperCase()} | Score: ${a.readinessScore}/100 (${a.grade}) | Sanctuary/Haven Ready: ${a.sanctuaryHavenReady}\nJoints: ${a.jointCount} | Required Bones: ${a.presentRequiredBones}/${a.totalRequiredBones} | Verts: ${a.vertexCount} | Morph Targets: ${a.morphTargetCount}\nSymmetry Deviation: ${a.symmetryDeviationMm} mm | Spring Bones: ${a.hasSpringBones}${xw}\nFindings:\n- ` + a.findings.join('\n- ');
   }
   async function synthVisemes(){
     const r=await api('/api/visemes/text',{method:'POST',body:JSON.stringify({text:document.getElementById('visText').value})});
