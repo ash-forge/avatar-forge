@@ -1,4 +1,4 @@
-# 🧍 Avatar Forge (`v0.2.0`)
+# 🧍 Avatar Forge (`v0.2.1`)
 
 **Zero-NuGet `.NET 10` From-Scratch Humanoid VRM 1.0 / glTF 2.0 & VRoid XWear (`.xwear` / `.xavatar`) Rig, 15-Viseme Real-Time Lip-Sync & Neural Motion Creation Studio for the Ash Forge Sovereign Foundry.**
 

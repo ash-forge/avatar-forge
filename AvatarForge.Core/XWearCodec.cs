@@ -81,11 +81,25 @@ public static class XWearCodec
         public bool IsSkinned { get; set; }
     }
 
+    public sealed class ParsedMaterial
+    {
+        public string Guid { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string ShaderName { get; set; } = string.Empty;
+        public string? MainTexGuid { get; set; }
+        public string? BumpMapGuid { get; set; }
+        public string? EmissionMapGuid { get; set; }
+        public float[] BaseColorFactor { get; set; } = new[] { 1f, 1f, 1f, 1f };
+        public bool DoubleSided { get; set; }
+    }
+
     public sealed class ParsedResource
     {
         public string Guid { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string ResourceType { get; set; } = "Dress"; // "Base" | "Dress"
+        public string? AccessoryAttachBone { get; set; }
+        public string? AccessoryRootGuid { get; set; }
         public ParsedNode? Root { get; set; }
         public Dictionary<string, string> HumanoidBoneToGuid { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> GuidToHumanoidBone { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -98,9 +112,12 @@ public static class XWearCodec
         public string FilePath { get; set; } = string.Empty;
         public int XItemVersion { get; set; } = 2;
         public string PrimaryItemType { get; set; } = "Dress"; // "Base" (.xavatar) | "Dress" (.xwear)
+        public string? LicenseItemName { get; set; }
+        public string? LicenseAuthor { get; set; }
         public int MaterialCount { get; set; }
         public int TextureCount { get; set; }
         public bool HasThumbnail { get; set; }
+        public List<ParsedMaterial> Materials { get; set; } = new();
         public List<ParsedResource> Resources { get; set; } = new();
         public Dictionary<string, ParsedMeshInfo> Meshes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, byte[]> TexturesPng { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -176,8 +193,11 @@ public static class XWearCodec
         }
         pkg.TextureCount = pkg.TexturesPng.Count;
 
-        // Locate Body/XItem.json or XItem.json
-        ZipArchiveEntry? xitemEntry = FindEntry(byNorm, "body/xitem.json") ?? FindEntry(byNorm, "xitem.json");
+        // Locate Body/XItem.json/XItem.json (real Pixiv XWearPackager path), Body/XItem.json, or XItem.json
+        ZipArchiveEntry? xitemEntry = FindEntry(byNorm, "body/xitem.json/xitem.json")
+                                   ?? FindEntry(byNorm, "body/xitem.json")
+                                   ?? FindEntry(byNorm, "xitem.json")
+                                   ?? byNorm.FirstOrDefault(kv => kv.Key.EndsWith("/xitem.json", StringComparison.OrdinalIgnoreCase)).Value;
         if (xitemEntry == null)
         {
             // Graceful fallback for community ZIP packages embedding a .vrm or .glb directly
@@ -190,7 +210,7 @@ public static class XWearCodec
                 pkg.EmbeddedGlbBytes = ReadZipBytes(embedded.Value);
                 return pkg;
             }
-            throw new InvalidDataException("Missing Body/XItem.json (and no embedded .vrm/.glb found) inside archive.");
+            throw new InvalidDataException("Missing Body/XItem.json/XItem.json (and no embedded .vrm/.glb found) inside archive.");
         }
 
         var resourceTypeByGuid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -202,7 +222,11 @@ public static class XWearCodec
             if (TryProp(root, "XItemVersion", out var verEl) && verEl.ValueKind == JsonValueKind.Number)
                 pkg.XItemVersion = verEl.GetInt32();
             if (TryProp(root, "XResourceMaterials", out var matEl) && matEl.ValueKind == JsonValueKind.Array)
+            {
                 pkg.MaterialCount = matEl.GetArrayLength();
+                foreach (var mEl in matEl.EnumerateArray())
+                    pkg.Materials.Add(ParseMaterialJson(mEl));
+            }
             if (TryProp(root, "XResourceTextures", out var texEl) && texEl.ValueKind == JsonValueKind.Array)
                 pkg.TextureCount = Math.Max(pkg.TextureCount, texEl.GetArrayLength());
 
@@ -216,6 +240,22 @@ public static class XWearCodec
                     {
                         resourceGuids.Add(guid);
                         resourceTypeByGuid[guid] = rType;
+                    }
+                    if (TryProp(item, "License", out var licEl) && licEl.ValueKind == JsonValueKind.Object)
+                    {
+                        if (TryProp(licEl, "contents", out var contentsEl) && contentsEl.ValueKind == JsonValueKind.Array && contentsEl.GetArrayLength() > 0)
+                        {
+                            var firstLic = contentsEl[0];
+                            if (TryProp(firstLic, "itemName", out var inEl) && !string.IsNullOrWhiteSpace(inEl.GetString()))
+                                pkg.LicenseItemName ??= inEl.GetString();
+                            if (TryProp(firstLic, "author", out var auEl) && !string.IsNullOrWhiteSpace(auEl.GetString()))
+                                pkg.LicenseAuthor ??= auEl.GetString();
+                        }
+                        else
+                        {
+                            if (TryProp(licEl, "Author", out var auEl) && !string.IsNullOrWhiteSpace(auEl.GetString()))
+                                pkg.LicenseAuthor ??= auEl.GetString();
+                        }
                     }
                 }
             }
@@ -477,6 +517,7 @@ public static class XWearCodec
         var boneWorldPos = new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase);
         int maxSkinJoints = 0;
 
+        var accessoryAttachments = new List<string>();
         foreach (var res in pkg.Resources)
         {
             if (res.Root != null)
@@ -487,6 +528,11 @@ public static class XWearCodec
                     mappedBones.Add(kv.Key);
                     if (allNodes.TryGetValue(kv.Value, out var node))
                         boneWorldPos[kv.Key] = node.Position;
+                }
+                if (!string.IsNullOrWhiteSpace(res.AccessoryAttachBone))
+                {
+                    mappedBones.Add(res.AccessoryAttachBone);
+                    accessoryAttachments.Add(res.AccessoryAttachBone);
                 }
                 foreach (var n in allNodes.Values)
                 {
@@ -564,7 +610,12 @@ public static class XWearCodec
         report.SymmetryDeviationMm = symPairs > 0 ? Math.Round((symErr / symPairs) * 1000.0, 2) : 0.0;
 
         double score = 100.0;
-        report.Findings.Add($"Valid VRoid XItem v{pkg.XItemVersion} ({(isBase ? "Base Avatar / .xavatar" : "Wearable Outfit / .xwear")}) with {pkg.Resources.Count} resource(s), {pkg.Meshes.Count} binary mesh(es), {pkg.MaterialCount} material(s), {pkg.TextureCount} texture(s).");
+        string itemMeta = !string.IsNullOrWhiteSpace(pkg.LicenseItemName)
+            ? $" \"{pkg.LicenseItemName}\"" + (!string.IsNullOrWhiteSpace(pkg.LicenseAuthor) ? $" by {pkg.LicenseAuthor}" : "")
+            : "";
+        report.Findings.Add($"Valid VRoid XItem v{pkg.XItemVersion}{itemMeta} ({(isBase ? "Base Avatar / .xavatar" : "Wearable Outfit / .xwear")}) with {pkg.Resources.Count} resource(s), {pkg.Meshes.Count} binary mesh(es), {pkg.MaterialCount} material(s), {pkg.TextureCount} texture(s).");
+        if (accessoryAttachments.Count > 0)
+            report.Findings.Add($"Accessory root anchored to Unity Humanoid bone(s): {string.Join(", ", accessoryAttachments.Distinct(StringComparer.OrdinalIgnoreCase))}.");
 
         if (pkg.Meshes.Count == 0 || totalVerts == 0)
         {
@@ -689,8 +740,11 @@ public static class XWearCodec
             if (MathF.Abs(q.X) > 1e-6f || MathF.Abs(q.Y) > 1e-6f || MathF.Abs(q.Z) > 1e-6f || MathF.Abs(MathF.Abs(q.W) - 1f) > 1e-6f)
                 nd["rotation"] = new[] { q.X, q.Y, q.Z, q.W };
 
-            if (MathF.Abs(n.LocalScale.X - 1f) > 1e-5f || MathF.Abs(n.LocalScale.Y - 1f) > 1e-5f || MathF.Abs(n.LocalScale.Z - 1f) > 1e-5f)
-                nd["scale"] = new[] { n.LocalScale.X, n.LocalScale.Y, n.LocalScale.Z };
+            float sx = n.LocalScale.X > 1e-5f ? n.LocalScale.X : 1f;
+            float sy = n.LocalScale.Y > 1e-5f ? n.LocalScale.Y : 1f;
+            float sz = n.LocalScale.Z > 1e-5f ? n.LocalScale.Z : 1f;
+            if (MathF.Abs(sx - 1f) > 1e-5f || MathF.Abs(sy - 1f) > 1e-5f || MathF.Abs(sz - 1f) > 1e-5f)
+                nd["scale"] = new[] { sx, sy, sz };
 
             gltfNodes.Add(nd);
             if (!string.IsNullOrWhiteSpace(n.Guid)) guidToNodeIdx[n.Guid] = idx;
@@ -706,13 +760,30 @@ public static class XWearCodec
 
         foreach (var res in pkg.Resources)
         {
+            int rootIdx = -1;
             if (res.Root != null)
-                rootNodeIndices.Add(AddTree(res.Root));
+            {
+                rootIdx = AddTree(res.Root);
+                rootNodeIndices.Add(rootIdx);
+            }
 
             foreach (var (boneName, boneGuid) in res.HumanoidBoneToGuid)
             {
                 if (guidToNodeIdx.TryGetValue(boneGuid, out int nodeIdx))
                     humanBones[boneName] = new { node = nodeIdx };
+            }
+
+            if (!string.IsNullOrWhiteSpace(res.AccessoryAttachBone) && !humanBones.ContainsKey(res.AccessoryAttachBone))
+            {
+                int anchorIdx = -1;
+                if (!string.IsNullOrWhiteSpace(res.AccessoryRootGuid) && guidToNodeIdx.TryGetValue(res.AccessoryRootGuid, out int arIdx))
+                    anchorIdx = arIdx;
+                else if (res.MeshBindings.Count > 0 && guidToNodeIdx.TryGetValue(res.MeshBindings[0].RootBoneGuid, out int rbIdx))
+                    anchorIdx = rbIdx;
+                else if (rootIdx >= 0)
+                    anchorIdx = rootIdx;
+                if (anchorIdx >= 0)
+                    humanBones[res.AccessoryAttachBone] = new { node = anchorIdx };
             }
         }
 
@@ -751,32 +822,56 @@ public static class XWearCodec
             return idx;
         }
 
-        // Embed first PNG texture if present
+        // Embed real material textures (_MainTex albedo, _BumpMap normal, _EmissionMap emissive) from XResourceMaterials
         var images = new List<object>();
         var textures = new List<object>();
         var materials = new List<object>();
+        var texGuidToIdx = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int embeddedTexCount = 0;
-        if (pkg.TexturesPng.Count > 0)
+
+        int? TryEmbedTexture(string? texGuid)
         {
-            var firstTex = pkg.TexturesPng.First();
-            int bvTex = AddBufferView(firstTex.Value);
-            images.Add(new { mimeType = "image/png", bufferView = bvTex, name = firstTex.Key });
-            textures.Add(new { source = 0 });
-            materials.Add(new
-            {
-                name = "XWearBaseMaterial",
-                pbrMetallicRoughness = new { baseColorTexture = new { index = 0 }, metallicFactor = 0.05f, roughnessFactor = 0.85f }
-            });
-            embeddedTexCount = 1;
+            if (string.IsNullOrWhiteSpace(texGuid)) return null;
+            if (texGuidToIdx.TryGetValue(texGuid, out int existing)) return existing;
+            if (!pkg.TexturesPng.TryGetValue(texGuid, out var pngBytes) || pngBytes.Length < 8) return null;
+            int bvTex = AddBufferView(pngBytes);
+            int imgIdx = images.Count;
+            images.Add(new { mimeType = "image/png", bufferView = bvTex, name = texGuid });
+            int texIdx = textures.Count;
+            textures.Add(new { source = imgIdx });
+            texGuidToIdx[texGuid] = texIdx;
+            embeddedTexCount++;
+            return texIdx;
         }
-        else
+
+        var primaryMat = pkg.Materials.FirstOrDefault();
+        int? mainTexIdx = TryEmbedTexture(primaryMat?.MainTexGuid);
+        if (!mainTexIdx.HasValue && pkg.TexturesPng.Count > 0)
+            mainTexIdx = TryEmbedTexture(pkg.TexturesPng.Keys.First());
+        int? bumpTexIdx = TryEmbedTexture(primaryMat?.BumpMapGuid);
+        int? emissiveTexIdx = TryEmbedTexture(primaryMat?.EmissionMapGuid);
+
+        var pbr = new Dictionary<string, object>
         {
-            materials.Add(new
-            {
-                name = "XWearDefaultMaterial",
-                pbrMetallicRoughness = new { baseColorFactor = new[] { 0.82f, 0.78f, 0.96f, 1.0f }, metallicFactor = 0.08f, roughnessFactor = 0.75f }
-            });
+            ["baseColorFactor"] = primaryMat?.BaseColorFactor ?? (mainTexIdx.HasValue ? new[] { 1f, 1f, 1f, 1f } : new[] { 0.82f, 0.78f, 0.96f, 1.0f }),
+            ["metallicFactor"] = 0.05f,
+            ["roughnessFactor"] = 0.82f
+        };
+        if (mainTexIdx.HasValue) pbr["baseColorTexture"] = new { index = mainTexIdx.Value };
+
+        var gltfMat = new Dictionary<string, object>
+        {
+            ["name"] = string.IsNullOrWhiteSpace(primaryMat?.Name) ? "XWearBaseMaterial" : primaryMat.Name,
+            ["pbrMetallicRoughness"] = pbr
+        };
+        if (primaryMat?.DoubleSided == true) gltfMat["doubleSided"] = true;
+        if (bumpTexIdx.HasValue) gltfMat["normalTexture"] = new { index = bumpTexIdx.Value };
+        if (emissiveTexIdx.HasValue)
+        {
+            gltfMat["emissiveTexture"] = new { index = emissiveTexIdx.Value };
+            gltfMat["emissiveFactor"] = new[] { 1f, 1f, 1f };
         }
+        materials.Add(gltfMat);
 
         // Collect mesh bindings (fallback to standalone parsed meshes if bindings list was empty)
         var allBindings = new List<ParsedMeshBinding>();
@@ -1041,10 +1136,15 @@ public static class XWearCodec
         AlignBin();
         byte[] binBytes = binMs.ToArray();
 
-        string modelName = Path.GetFileNameWithoutExtension(outputVrmPath);
+        string modelName = !string.IsNullOrWhiteSpace(pkg.LicenseItemName)
+            ? pkg.LicenseItemName
+            : Path.GetFileNameWithoutExtension(outputVrmPath);
+        string[] authors = !string.IsNullOrWhiteSpace(pkg.LicenseAuthor)
+            ? new[] { pkg.LicenseAuthor, "Converted by Ash Forge — Avatar Forge" }
+            : new[] { "Converted by Ash Forge — Avatar Forge" };
         var gltfRoot = new Dictionary<string, object>
         {
-            ["asset"] = new { version = "2.0", generator = "Ash Forge — Avatar Forge XWear->VRM 1.0 Converter" },
+            ["asset"] = new { version = "2.0", generator = "Ash Forge — Avatar Forge XWear->VRM 1.0 Converter", extras = new { xwearItemType = pkg.PrimaryItemType } },
             ["extensionsUsed"] = new[] { "VRMC_vrm" },
             ["scene"] = 0,
             ["scenes"] = new[] { new { nodes = rootNodeIndices.ToArray() } },
@@ -1063,7 +1163,7 @@ public static class XWearCodec
                     {
                         name = modelName,
                         version = "1.0.0",
-                        authors = new[] { "Converted by Ash Forge — Avatar Forge" },
+                        authors,
                         licenseUrl = "https://vrm.dev/licenses/1.0/"
                     },
                     humanoid = new { humanBones },
@@ -1097,6 +1197,9 @@ public static class XWearCodec
         }
 
         var outAudit = AvatarRigEngine.AuditVrmOrGlb(outputVrmPath);
+        string auditTag = pkg.PrimaryItemType.Equals("Base", StringComparison.OrdinalIgnoreCase)
+            ? $"VRM audit {outAudit.ReadinessScore}/100 {outAudit.Grade}"
+            : $"Wearable VRM/GLB {outAudit.ReadinessScore}/100 {outAudit.Grade}";
         return new XWearConvertReport
         {
             InputPath = Path.GetFullPath(inputPath),
@@ -1110,7 +1213,7 @@ public static class XWearCodec
             BlendShapeCount = totalMorphs,
             EmbeddedTextures = embeddedTexCount,
             OutputAudit = outAudit,
-            Summary = $"Converted {Path.GetFileName(inputPath)} ({pkg.PrimaryItemType}) -> {Path.GetFileName(outputVrmPath)} ({meshes.Count} mesh(es), {totalVerts:N0} verts, {totalTris:N0} tris, {humanBones.Count} humanoid bones, {totalMorphs} morphs; VRM audit {outAudit.ReadinessScore}/100 {outAudit.Grade})."
+            Summary = $"Converted {Path.GetFileName(inputPath)} ({pkg.PrimaryItemType}) -> {Path.GetFileName(outputVrmPath)} ({meshes.Count} mesh(es), {totalVerts:N0} verts, {totalTris:N0} tris, {humanBones.Count} anchor bone(s), {totalMorphs} blendshape(s), {embeddedTexCount} texture(s); {auditTag})."
         };
     }
 
@@ -1382,7 +1485,7 @@ public static class XWearCodec
                 GameObjectGuid = nodeGuids[ni],
                 RootBoneGuid = rootBoneGuid,
                 Bones = boneList,
-                Mesh = new { Name = pm.Name, IndexFormat = 1 },
+                Mesh = new { Name = pm.Name, Guid = pm.MeshGuid, VertexCount = pm.Vertices.Length, BoneCount = boneList.Count, IndexFormat = 1 },
                 RefMaterialGuids = Array.Empty<string>()
             });
         }
@@ -1459,7 +1562,7 @@ public static class XWearCodec
         using (var zip = ZipFile.Open(outputXWearPath, ZipArchiveMode.Create, Encoding.UTF8))
         {
             WriteZipJson(zip, "Meta.json", meta);
-            WriteZipJson(zip, "Body/XItem.json", xitem);
+            WriteZipJson(zip, "Body/XItem.json/XItem.json", xitem);
             WriteZipJson(zip, $"Body/XResources/{resGuid}", xres);
             foreach (var (mg, mBytes) in meshEntries)
                 WriteZipBytes(zip, $"Mesh/{mg}", mBytes);
@@ -1532,10 +1635,35 @@ public static class XWearCodec
                     typeText.Contains("PhysBone", StringComparison.OrdinalIgnoreCase))
                     res.HasPhysicsComponent = true;
 
-                if (TryProp(c, "MeshGuid", out var mgEl) && mgEl.ValueKind == JsonValueKind.String)
+                // XResourceAccessoryRoot (hats, glasses, props anchored to a Unity HumanBodyBones parent)
+                if (typeText.Contains("AccessoryRoot", StringComparison.OrdinalIgnoreCase) || TryProp(c, "DefaultParent", out _))
                 {
-                    string mg = mgEl.GetString() ?? "";
-                    if (string.IsNullOrWhiteSpace(mg)) continue;
+                    if (TryProp(c, "DefaultParent", out var dpEl))
+                    {
+                        string? attachBone = null;
+                        if (dpEl.ValueKind == JsonValueKind.Number && UnityHumanBoneIds.TryGetValue(dpEl.GetInt32(), out var mapped))
+                            attachBone = mapped;
+                        else if (dpEl.ValueKind == JsonValueKind.String)
+                            attachBone = NormalizeBoneName(dpEl.GetString() ?? "");
+                        if (!string.IsNullOrWhiteSpace(attachBone))
+                        {
+                            res.AccessoryAttachBone = attachBone;
+                            if (TryProp(c, "GameObjectGuid", out var ag) && ag.ValueKind == JsonValueKind.String)
+                                res.AccessoryRootGuid = ag.GetString();
+                        }
+                    }
+                }
+
+                // Mesh GUID may be top-level MeshGuid OR nested inside Mesh.Guid (real Pixiv XWearPackager format)
+                string mg = "";
+                if (TryProp(c, "MeshGuid", out var mgEl) && mgEl.ValueKind == JsonValueKind.String)
+                    mg = mgEl.GetString() ?? "";
+                if (string.IsNullOrWhiteSpace(mg) && TryProp(c, "Mesh", out var meshObj) && meshObj.ValueKind == JsonValueKind.Object &&
+                    TryProp(meshObj, "Guid", out var innerMg) && innerMg.ValueKind == JsonValueKind.String)
+                    mg = innerMg.GetString() ?? "";
+
+                if (!string.IsNullOrWhiteSpace(mg))
+                {
                     var mb = new ParsedMeshBinding
                     {
                         MeshGuid = mg,
@@ -1564,6 +1692,46 @@ public static class XWearCodec
         }
 
         return res;
+    }
+
+    private static ParsedMaterial ParseMaterialJson(JsonElement el)
+    {
+        var m = new ParsedMaterial
+        {
+            Guid = TryProp(el, "Guid", out var g) ? (g.GetString() ?? "") : "",
+            Name = TryProp(el, "Name", out var nm) ? (nm.GetString() ?? "") : "",
+            ShaderName = TryProp(el, "ShaderName", out var sh) ? (sh.GetString() ?? "") : ""
+        };
+        if (TryProp(el, "ShaderProperties", out var props) && props.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var p in props.EnumerateArray())
+            {
+                string pname = TryProp(p, "PropertyName", out var pn) ? (pn.GetString() ?? "") : "";
+                if (TryProp(p, "TextureGuid", out var tg) && tg.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(tg.GetString()))
+                {
+                    if (pname.Equals("_MainTex", StringComparison.OrdinalIgnoreCase) || pname.Equals("_BaseMap", StringComparison.OrdinalIgnoreCase))
+                        m.MainTexGuid ??= tg.GetString();
+                    else if (pname.Equals("_BumpMap", StringComparison.OrdinalIgnoreCase))
+                        m.BumpMapGuid ??= tg.GetString();
+                    else if (pname.Equals("_EmissionMap", StringComparison.OrdinalIgnoreCase))
+                        m.EmissionMapGuid ??= tg.GetString();
+                }
+                else if (pname.Equals("_DoubleSided", StringComparison.OrdinalIgnoreCase) && TryProp(p, "Value", out var dv) && dv.ValueKind == JsonValueKind.Number)
+                {
+                    m.DoubleSided = dv.GetSingle() >= 0.5f;
+                }
+                else if ((pname.Equals("_Color", StringComparison.OrdinalIgnoreCase) || pname.Equals("_BaseColor", StringComparison.OrdinalIgnoreCase)) &&
+                         TryProp(p, "Color", out var col) && col.ValueKind == JsonValueKind.Object)
+                {
+                    float r = TryProp(col, "r", out var re) && re.ValueKind == JsonValueKind.Number ? re.GetSingle() : 1f;
+                    float gr = TryProp(col, "g", out var ge) && ge.ValueKind == JsonValueKind.Number ? ge.GetSingle() : 1f;
+                    float b = TryProp(col, "b", out var be) && be.ValueKind == JsonValueKind.Number ? be.GetSingle() : 1f;
+                    float a = TryProp(col, "a", out var ae) && ae.ValueKind == JsonValueKind.Number ? ae.GetSingle() : 1f;
+                    m.BaseColorFactor = new[] { r, gr, b, a };
+                }
+            }
+        }
+        return m;
     }
 
     private static ParsedNode ParseNode(JsonElement el)

@@ -24,7 +24,7 @@ public static class Program
                     int port = int.TryParse(GetArg(args, "--port"), out int p) ? p : AvatarForgeApiServer.DefaultPort;
                     using var server = new AvatarForgeApiServer(mgr, host, port);
                     server.Start();
-                    Console.WriteLine($"Avatar Forge v0.2.0 serving at {server.BaseUrl}");
+                    Console.WriteLine($"Avatar Forge v0.2.1 serving at {server.BaseUrl}");
                     Console.WriteLine($"Workspace: {mgr.Paths.Root}");
                     using var stop = new ManualResetEventSlim(false);
                     Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Set(); };
@@ -108,7 +108,7 @@ public static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("""
-            Avatar Forge v0.2.0 — Zero-NuGet .NET 10 VRM / glTF / XWear (.xwear & .xavatar) Studio
+            Avatar Forge v0.2.1 — Zero-NuGet .NET 10 VRM / glTF / XWear (.xwear & .xavatar) Studio
 
             Commands:
               serve [--host 127.0.0.1] [--port 19000] [--workspace <dir>]

@@ -91,7 +91,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="🧍" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBlock Text="Avatar Forge" FontWeight="Bold" FontSize="14" Foreground="#E879F9" VerticalAlignment="Center" />
-                        <TextBlock Text="v0.2.0  ·  VRM 1.0, XWear (.xwear/.xavatar), Viseme Lip-Sync &amp; Neural Motion Studio" FontSize="12" Foreground="#94A3B8" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="v0.2.1  ·  VRM 1.0, XWear (.xwear/.xavatar), Viseme Lip-Sync &amp; Neural Motion Studio" FontSize="12" Foreground="#94A3B8" Margin="10,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="🌐 Live 3D Rig UI" Click="BtnOpenWeb_Click" WindowChrome.IsHitTestVisibleInChrome="True" Padding="10,4" Margin="0,0,10,0" FontSize="11.5" />

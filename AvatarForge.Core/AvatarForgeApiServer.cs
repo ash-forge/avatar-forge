@@ -74,7 +74,7 @@ public sealed class AvatarForgeApiServer : IDisposable
                 {
                     status = "ok",
                     service = "avatar-forge",
-                    version = "0.2.0",
+                    version = "0.2.1",
                     supportedFormats = new[] { "vrm", "glb", "xwear", "xavatar", "bvh" },
                     workspace = s.WorkspacePath,
                     avatars = s.AvatarCount,

@@ -30,6 +30,7 @@ public static class Program
             await Run("11. VRoid .xavatar (XItemV2 Base) Round-Trip VRM -> XAvatar -> VRM", () => TestXAvatarRoundTrip(root));
             await Run("12. VRoid .xwear (Dress Wearable) Binary Mesh, PNG Texture & VRM Export", () => TestXWearDressPackage(root));
             await Run("13. Live HTTP /api/rig/convert & CLI convert (.xwear <-> .vrm)", () => TestXWearHttpAndCli(root));
+            await Run("14. Real Pixiv XWearPackager Layout (Body/XItem.json/XItem.json, AccessoryRoot, MToon PBR)", () => TestRealPixivAccessoryLayout(root));
         }
         finally
         {
@@ -373,5 +374,122 @@ public static class Program
         string cliVrm = Path.Combine(root, "cli_out.vrm");
         int rc2 = AvatarForge.Core.Program.Main(new[] { "convert", "--file", xwearOut, "--to", "vrm", "--out", cliVrm, "--workspace", ws });
         Assert(rc2 == 0 && File.Exists(cliVrm), "CLI convert .xwear -> .vrm failed.");
+    }
+
+    private static void TestRealPixivAccessoryLayout(string root)
+    {
+        // Mirrors real Pixiv XWearPackager v0.3.x layout: Body/XItem.json/XItem.json, XResourceAccessoryRoot (DefaultParent=10 Head),
+        // nested Mesh.Guid, and VRM10/MToon10 ShaderProperties (_MainTex, _BumpMap, _EmissionMap, _DoubleSided).
+        string xwearPath = Path.Combine(root, "real_hat.xwear");
+        string resGuid = Guid.NewGuid().ToString("D");
+        string meshGuid = Guid.NewGuid().ToString("D");
+        string mainTex = Guid.NewGuid().ToString("D");
+        string bumpTex = Guid.NewGuid().ToString("D");
+        string emiTex = Guid.NewGuid().ToString("D");
+        string gRoot = Guid.NewGuid().ToString("D");
+        string gHead = Guid.NewGuid().ToString("D");
+
+        var mesh = new XWearCodec.ParsedMeshInfo
+        {
+            MeshGuid = meshGuid,
+            Name = "NoelHat",
+            Version = 0,
+            Vertices = new[]
+            {
+                new System.Numerics.Vector3(0f, 1.5f, 0f),
+                new System.Numerics.Vector3(0.15f, 1.4f, 0.1f),
+                new System.Numerics.Vector3(-0.15f, 1.4f, 0.1f)
+            },
+            Normals = new[] { System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitY },
+            Uvs = new[]
+            {
+                new[] { new System.Numerics.Vector2(0.5f, 1f), new System.Numerics.Vector2(1f, 0f), new System.Numerics.Vector2(0f, 0f) },
+                Array.Empty<System.Numerics.Vector2>(), Array.Empty<System.Numerics.Vector2>(), Array.Empty<System.Numerics.Vector2>()
+            },
+            BoneWeights = new[] { (1f, 0f, 0f, 0f, 0, 0, 0, 0), (1f, 0f, 0f, 0f, 0, 0, 0, 0), (1f, 0f, 0f, 0f, 0, 0, 0, 0) },
+            BindPosesColMajor = new[] { new float[] { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 } }
+        };
+        mesh.SubMeshes.Add((0, new[] { 0, 1, 2 }));
+        mesh.BlendShapes.Add(("Hat_Tilt", 100f, new[] { new System.Numerics.Vector3(0.02f, 0, 0), System.Numerics.Vector3.Zero, System.Numerics.Vector3.Zero }));
+
+        byte[] png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        using (var zip = System.IO.Compression.ZipFile.Open(xwearPath, System.IO.Compression.ZipArchiveMode.Create, Encoding.UTF8))
+        {
+            void AddText(string name, string txt) { using var s = zip.CreateEntry(name).Open(); var b = Encoding.UTF8.GetBytes(txt); s.Write(b, 0, b.Length); }
+            void AddBytes(string name, byte[] b) { using var s = zip.CreateEntry(name).Open(); s.Write(b, 0, b.Length); }
+
+            AddBytes("Thumbnail.png", png);
+            AddBytes($"Textures/{mainTex}.png", png);
+            AddBytes($"Textures/{bumpTex}.png", png);
+            AddBytes($"Textures/{emiTex}.png", png);
+            AddBytes($"Mesh/{meshGuid}", XWearCodec.WriteMeshInfoBinary(mesh));
+            AddText("Body/XItem.json/XItem.json", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                XItemVersion = 2,
+                XResourceMaterials = new[]
+                {
+                    new
+                    {
+                        Name = "Mat_NoelHat",
+                        Guid = Guid.NewGuid().ToString("D"),
+                        ShaderName = "VRM10/MToon10",
+                        ShaderProperties = new object[]
+                        {
+                            new { PropertyName = "_DoubleSided", Value = 1.0f },
+                            new { PropertyName = "_MainTex", TextureGuid = mainTex },
+                            new { PropertyName = "_BumpMap", TextureGuid = bumpTex },
+                            new { PropertyName = "_EmissionMap", TextureGuid = emiTex }
+                        }
+                    }
+                },
+                XResourceTextures = new[] { new { Guid = mainTex }, new { Guid = bumpTex }, new { Guid = emiTex } },
+                XResourceInfoList = new[]
+                {
+                    new
+                    {
+                        Guid = resGuid,
+                        Type = 1,
+                        License = new { contents = new[] { new { itemName = "Starlight Hat", author = "G2G" } } }
+                    }
+                }
+            }));
+            AddText($"Body/XResources/{resGuid}", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Name = "NoelHat",
+                Guid = resGuid,
+                XResourceHumanoidMap = (object?)null,
+                RootGameObject = new
+                {
+                    Guid = gRoot, Name = "NoelHatRoot",
+                    Transform = new { Position = new { x = 0, y = 0, z = 0 }, LocalPosition = new { x = 0, y = 0, z = 0 }, LocalRotation = new { x = 0, y = 0, z = 0, w = 0 }, LocalScale = new { x = 1, y = 1, z = 1 } },
+                    Children = new[]
+                    {
+                        new { Guid = gHead, Name = "HeadAnchor", Transform = new { Position = new { x = 0, y = 1.4f, z = 0 }, LocalPosition = new { x = 0, y = 1.4f, z = 0 }, LocalRotation = new { x = 0, y = 0, z = 0, w = 0 }, LocalScale = new { x = 1, y = 1, z = 1 } }, Children = Array.Empty<object>() }
+                    }
+                },
+                Components = new object[]
+                {
+                    new { ComponentType = 11, GameObjectGuid = gRoot, DefaultParent = 10 },
+                    new
+                    {
+                        ComponentType = 1,
+                        Mesh = new { Name = "NoelHat", Guid = meshGuid, VertexCount = 3, BoneCount = 1 },
+                        RootBoneGuid = gHead,
+                        Bones = new[] { new { Index = 0, BoneGuid = gHead } }
+                    }
+                }
+            }));
+        }
+
+        var audit = AvatarRigEngine.AuditAvatar(xwearPath);
+        Assert(audit.Format == "xwear-v2" && audit.XWearItemType == "Dress" && audit.SanctuaryHavenReady && audit.ReadinessScore >= 95.0,
+            $"Real Pixiv accessory audit failed: {audit.ReadinessScore} ({audit.Grade})");
+        Assert(audit.Findings.Any(f => f.Contains("Starlight Hat")) && audit.Findings.Any(f => f.Contains("head")),
+            "Missing license item name or head accessory anchor finding.");
+
+        string outVrm = Path.Combine(root, "real_hat.vrm");
+        var conv = XWearCodec.ConvertXWearToVrm(xwearPath, outVrm);
+        Assert(File.Exists(outVrm) && conv.EmbeddedTextures == 3 && conv.VertexCount == 3 && conv.TriangleCount == 1 && conv.BlendShapeCount == 1 && conv.BoneCount == 1,
+            $"Real Pixiv accessory convert mismatch: tex={conv.EmbeddedTextures}, v={conv.VertexCount}, t={conv.TriangleCount}, bs={conv.BlendShapeCount}, bones={conv.BoneCount}");
     }
 }

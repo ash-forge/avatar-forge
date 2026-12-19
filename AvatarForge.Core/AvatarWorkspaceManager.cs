@@ -42,7 +42,7 @@ public sealed class AvatarWorkspaceManager
         {
             return new AvatarWorkspaceSummary
             {
-                Version = "0.2.0",
+                Version = "0.2.1",
                 WorkspacePath = Paths.Root,
                 AvatarCount = _assets.Count(a => a.Kind is "vrm" or "glb" or "xavatar" or "xwear"),
                 MotionClipCount = _assets.Count(a => a.Kind == "bvh"),

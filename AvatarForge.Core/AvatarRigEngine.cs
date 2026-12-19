@@ -577,7 +577,27 @@ public static class AvatarRigEngine
         }
         report.SymmetryDeviationMm = symPairs > 0 ? Math.Round((symErr / symPairs) * 1000.0, 2) : 0.0;
 
+        bool isWearableVrm = root.TryGetProperty("asset", out var assetEl)
+            && assetEl.TryGetProperty("extras", out var assetEx)
+            && assetEx.TryGetProperty("xwearItemType", out var xit)
+            && string.Equals(xit.GetString(), "Dress", StringComparison.OrdinalIgnoreCase);
+
+        if (isWearableVrm)
+            report.XWearItemType = "Dress";
+
         double score = 100.0;
+        if (isWearableVrm)
+        {
+            report.Findings.Add($"Converted XWear wearable/accessory asset ({report.PresentRequiredBones} humanoid anchor bone(s), {report.JointCount} skin joint(s), {report.VertexCount:N0} vertices).");
+            if (!report.SkinWeightsNormalized && report.JointCount > 0) { score -= 20; report.Findings.Add("Skin weights missing or unnormalized."); }
+            else if (report.JointCount > 0) report.Findings.Add($"Normalized skin weights verified across {report.JointCount} joints.");
+            if (report.MorphTargetCount > 0) report.Findings.Add($"{report.MorphTargetCount} wearable blendshape(s) preserved.");
+            report.ReadinessScore = Math.Round(Math.Clamp(score, 0, 100), 1);
+            report.Grade = report.ReadinessScore switch { >= 95 => "A+", >= 88 => "A", >= 78 => "B", >= 60 => "C", _ => "FAIL" };
+            report.SanctuaryHavenReady = report.VertexCount > 0 && report.ReadinessScore >= 80;
+            return report;
+        }
+
         if (report.MissingRequiredBones.Count > 0)
         {
             score -= Math.Min(45.0, report.MissingRequiredBones.Count * 5.0);
